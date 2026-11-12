@@ -3,6 +3,7 @@
 // to this page only (IDs set in Booking Console → Settings), and the page reports one generate_lead event per booking.
 // Only the booking reference, mode and amount travel in the URL; no name, phone or test names go to Google.
 import { useEffect, type CSSProperties } from 'react';
+import ChatButtons from '../chat/ChatButtons';
 
 declare global { interface Window { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void } }
 
@@ -61,6 +62,8 @@ export default function SuccessApp() {
 
         <div style={{ fontSize: 13, color: '#7C93AD' }}>{L('สอบถามเพิ่มเติม โทร ', 'Questions? Call ')}<a href="tel:0952472631" style={{ color: '#0B4F9E', fontWeight: 600 }}>095-247-2631</a></div>
       </div>
+      <ChatButtons page="success" lang={en ? 'en' : 'th'}
+        text={validRef ? L('สวัสดีครับ/ค่ะ สอบถามการจองเลขที่ ' + ref, 'Hello, I have a question about booking ' + ref) : L('สวัสดีครับ/ค่ะ สอบถามการจอง', 'Hello, I have a question about my booking')} />
     </main>
   );
 }

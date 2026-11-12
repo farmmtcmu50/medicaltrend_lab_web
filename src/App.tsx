@@ -13,6 +13,7 @@ import { findMapUrl, isShortMapUrl, mapsLinkFor, parseMapUrl } from '../shared/m
 import { DICT, type Lang } from './i18n';
 import { branches as branchList, features as featureList, visitSteps } from './content';
 import { BookingDialog, type BookingDraft } from './BookingDialog';
+import ChatButtons from './chat/ChatButtons';
 import * as ui from './ui';
 
 export interface Person { pks: string[]; picked: string[]; /** STI PCR pathogen codes (with an STI PCR item in pks). */ pathogens: string[] }
@@ -1076,10 +1077,13 @@ export default function App() {
         </div>
       )}
 
+      <ChatButtons page="main" lang={lang} bar={total > 0}
+        text={lang === 'th' ? 'สวัสดีครับ/ค่ะ สอบถามการตรวจเลือด / เจาะเลือดถึงบ้าน' : 'Hello, I would like to ask about blood tests / home collection'} />
+
       {/* ---------------------------------------------------------------- live total bar */}
       {total > 0 && (
         <>
-          <div style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 60, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'rgba(6,47,99,.96)', backdropFilter: 'blur(10px)', borderTop: '1px solid rgba(255,255,255,.14)', boxShadow: '0 -18px 40px -22px rgba(4,28,58,.6)' }}>
+          <div data-bottom-bar style={{ position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 60, padding: '12px 16px calc(12px + env(safe-area-inset-bottom))', background: 'rgba(6,47,99,.96)', backdropFilter: 'blur(10px)', borderTop: '1px solid rgba(255,255,255,.14)', boxShadow: '0 -18px 40px -22px rgba(4,28,58,.6)' }}>
             <div className="bar-row" style={{ ...ui.wrap, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 18, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, flexWrap: 'wrap' }}>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

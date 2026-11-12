@@ -10,6 +10,7 @@ import { useHomePricing } from '../usePricing';
 import { BRANCH_INFO } from '../../shared/branches';
 import { detectRef } from '../ref';
 import { successUrl } from '../success/url';
+import ChatButtons from '../chat/ChatButtons';
 import { useHomeLocation } from '../useHomeLocation';
 import { bookingCopy, copyAll, noticeCopy, stiCopy, type StdLang } from './copy';
 
@@ -731,9 +732,12 @@ export default function StdApp() {
         </div>
       </footer>
 
+      <ChatButtons page="std" lang={lang} bar={showBar}
+        text={lang === 'th' ? 'สวัสดีครับ/ค่ะ สอบถามการตรวจ HIV / STD' : 'Hello, I would like to ask about HIV / STD testing'} />
+
       {/* STICKY TOTAL */}
       {showBar && (
-        <div className="s-bar">
+        <div className="s-bar" data-bottom-bar>
           <div className="s-bar-in">
             {shownNotice && (
               <div className="s-notice">
