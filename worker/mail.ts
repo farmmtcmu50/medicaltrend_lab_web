@@ -6,8 +6,9 @@
 //   rescheduled staff moved the date / time (or branch) in the Booking Console
 //   relocated  staff moved a home collection's pin and the home-visit fee changed
 //   reminder   daily cron (18:00 Bangkok) for visits tomorrow
-// Only bookings with a contact email get mail. Every attempt is logged in email_log; failures never
-// affect the booking or the staff action. Secret: RESEND_API_KEY. Optional vars: MAIL_FROM, MAIL_REPLY_TO.
+// Only bookings with a contact email get mail; every one is copied (cc) to the lab inbox. Every attempt is
+// logged in email_log; failures never affect the booking or the staff action. Secret: RESEND_API_KEY.
+// Optional vars: MAIL_FROM, MAIL_REPLY_TO, MAIL_CC (comma-separated; "none" turns the copy off).
 // STD bookings are worded neutrally (no test or disease names) because subjects show on lock screens.
 import { BRANCH_INFO } from '../shared/branches';
 import type { BranchId } from '../shared/catalog';
@@ -19,6 +20,7 @@ export interface MailEnv {
   RESEND_API_KEY?: string;
   MAIL_FROM?: string;
   MAIL_REPLY_TO?: string;
+  MAIL_CC?: string;
 }
 
 export type MailKind = 'booked' | 'priced' | 'confirmed' | 'cancelled' | 'reminder' | 'rescheduled' | 'relocated';
@@ -32,6 +34,7 @@ export interface MailExtra {
 const SITE = 'https://lab.medicaltrend.stream';
 const DEFAULT_FROM = 'MedicalTrend Lab <lab@medicaltrend.co.th>';
 const DEFAULT_REPLY_TO = 'lab@medicaltrend.co.th';
+const DEFAULT_CC = 'lab@medicaltrend.co.th';
 const MAIN_PHONE = '095 247 2631';
 
 interface Row {
@@ -56,6 +59,7 @@ export async function mailCustomer(env: MailEnv, bookingId: string, kind: MailKi
     const items = (await env.DB.prepare('SELECT person_no, name, price FROM booking_items WHERE booking_id = ?1 ORDER BY person_no, id')
       .bind(bookingId).all<Item>()).results;
     const mail = render(b, items, kind, extra);
+    const cc = ccList(env.MAIL_CC, to);
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -67,6 +71,7 @@ export async function mailCustomer(env: MailEnv, bookingId: string, kind: MailKi
       body: JSON.stringify({
         from: env.MAIL_FROM || DEFAULT_FROM,
         to: [to],
+        ...(cc.length ? { cc } : {}),
         reply_to: env.MAIL_REPLY_TO || DEFAULT_REPLY_TO,
         subject: mail.subject,
         html: mail.html,
@@ -87,6 +92,13 @@ const log = (env: MailEnv, id: string, kind: MailKind, to: string, status: 'sent
   env.DB.prepare('INSERT INTO email_log (booking_id, kind, at, to_addr, status, provider_id, error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
     .bind(id, kind, new Date().toISOString(), to, status, providerId, error).run()
     .catch(e => console.error('email_log write', e));
+
+/** Lab copy addresses, without the customer's own address (a staff test booking made with the lab email). */
+function ccList(setting: string | undefined, to: string): string[] {
+  const raw = (setting ?? DEFAULT_CC).trim();
+  if (!raw || raw.toLowerCase() === 'none') return [];
+  return raw.split(',').map(a => a.trim()).filter(a => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(a) && a.toLowerCase() !== to.trim().toLowerCase());
+}
 
 const cleanKey = (k: string) => k.trim().replace(/^["']|["']$/g, '');
 
