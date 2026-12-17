@@ -2,7 +2,7 @@
 // Selection rules, prices and branch hours live in shared/std.ts so the Worker recomputes the same total.
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import {
-  STD_BOOKING_DAYS, STD_BRANCHES, STD_COVERS, STD_KEY_ORDER, STD_PACKAGES, STD_PATHOGENS, TIER_CAPS, TIER_PRICES,
+  STD_BOOKING_DAYS, STD_BRANCHES, STD_COVERS, STD_KEY_ORDER, STD_PATHOGENS, TIER_CAPS, TIER_PRICES,
   branchHours, tierPrice, type StdKey,
 } from '../../shared/std';
 import { PRICING, SLOTS, maxKm, minHomeFee, travelFee, travelTierLabel } from '../../shared/catalog';
@@ -10,12 +10,12 @@ import { useHomePricing } from '../usePricing';
 import { BRANCH_INFO } from '../../shared/branches';
 import { detectRef } from '../ref';
 import { successUrl } from '../success/url';
+import { DEFAULT_STD_CONFIG, stdLandingPrices, stdOf } from '../../shared/stdConfig';
 import ChatButtons from '../chat/ChatButtons';
 import { useHomeLocation } from '../useHomeLocation';
 import { bookingCopy, copyAll, noticeCopy, stiCopy, type StdLang } from './copy';
 
 const money = (n: number) => n.toLocaleString('en-US');
-const PKG_PRICES = STD_PACKAGES.map(p => p.price);
 
 interface Form { where: 'branch' | 'home'; name: string; email: string; phone: string; branch: string; pkgs: StdKey[]; date: string; slot: string; note: string; consent: boolean }
 const emptyForm = (): Form => ({ where: 'branch', name: '', email: '', phone: '', branch: '', pkgs: [], date: '', slot: '', note: '', consent: false });
@@ -46,6 +46,12 @@ export default function StdApp() {
   const [mo, setMo] = useState(0);
   const [sending, setSending] = useState(false);
   const [serverErr, setServerErr] = useState('');
+  // Prices set in the Booking Console (HIV / STD); the Worker charges the same ones.
+  const [pkgPrices, setPkgPrices] = useState(() => stdLandingPrices(DEFAULT_STD_CONFIG));
+  const [tiers, setTiers] = useState<readonly number[]>(TIER_PRICES);
+  useEffect(() => {
+    fetch('/api/catalog').then(r => r.json()).then(c => { const s = stdOf(c); setPkgPrices(stdLandingPrices(s)); setTiers(s.sti.prices); }).catch(() => { /* keep defaults */ });
+  }, []);
   const [done, setDone] = useState<{ ref: string; date: string; time: string; branch: string; pkg: string; total: string } | null>(null);
 
   const all = copyAll();
@@ -113,8 +119,8 @@ export default function StdApp() {
   const hasCustom = f.pkgs.includes('custom');
   const n = hasCustom ? picked.length : 0;
   const items = f.pkgs.map(k => {
-    if (k.startsWith('p')) { const i = +k.slice(1); return { key: k, name: t.packages[i].name, price: PKG_PRICES[i] as number | null }; }
-    if (k === 'custom') return { key: k, name: sc.customName + ' · ' + n + ' ' + sc.unit, price: tierPrice(n) as number | null };
+    if (k.startsWith('p')) { const i = +k.slice(1); return { key: k, name: t.packages[i].name, price: pkgPrices[k] as number | null }; }
+    if (k === 'custom') return { key: k, name: sc.customName + ' · ' + n + ' ' + sc.unit, price: tierPrice(n, tiers) as number | null };
     return { key: k, name: sc.unsure, price: null as number | null };
   });
   const unsure = f.pkgs.includes('unsure');
@@ -127,7 +133,7 @@ export default function StdApp() {
   const totalText = total === null && !homeMode ? '—' : money(grand) + ' ' + t.baht;
   const tierIdx = n === 0 ? -1 : TIER_CAPS.findIndex(cap => n <= cap);
   let hint = sc.hintNone;
-  if (n > 0) { const room = TIER_CAPS[tierIdx] - n; hint = n === 14 ? sc.hintFull : room > 0 ? sc.hintRoom(room) : sc.hintNext(money(TIER_PRICES[tierIdx + 1])); }
+  if (n > 0) { const room = TIER_CAPS[tierIdx] - n; hint = n === 14 ? sc.hintFull : room > 0 ? sc.hintRoom(room) : sc.hintNext(money(tiers[tierIdx + 1])); }
   let shownNotice = notice, hasUpgrade = false;
   const onlyBasics = f.pkgs.every(k => k === 'p0' || k === 'p1' || k === 'custom');
   if (!shownNotice && total !== null && onlyBasics && f.pkgs.includes('p0') && (f.pkgs.includes('p1') || (hasCustom && n > 0))) {
@@ -335,7 +341,7 @@ export default function StdApp() {
                     {featured && <div className="s-badge m-only">{t.badge}</div>}
                   </div>
                   <div className="s-price-row">
-                    <div className="s-price"><div className="s-price-n">{p.price}</div><div className="s-price-b">{t.baht}</div></div>
+                    <div className="s-price"><div className="s-price-n">{money(pkgPrices[key] ?? 0)}</div><div className="s-price-b">{t.baht}</div></div>
                     <div className="s-tat">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1C75BC" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
                       <div>{p.tat}</div>
@@ -369,10 +375,10 @@ export default function StdApp() {
               <img src="/img/std/sti.svg" alt="" />
             </div>
             <div className="s-tiers">
-              {TIER_PRICES.map((p, k) => {
+              {tiers.map((p, k) => {
                 const on = k === tierIdx;
                 return (
-                  <div key={p} className="s-tier" style={{ borderColor: on ? '#1D3564' : '#E4ECF4', background: on ? '#1D3564' : '#F5F8FC', color: on ? '#FFFFFF' : '#1D3564' }}>
+                  <div key={k} className="s-tier" style={{ borderColor: on ? '#1D3564' : '#E4ECF4', background: on ? '#1D3564' : '#F5F8FC', color: on ? '#FFFFFF' : '#1D3564' }}>
                     <div className="s-tier-l" style={{ color: on ? '#C4D2E6' : '#4E5E78' }}>{sc.tierLab[k]}</div>
                     <div className="s-tier-p">{money(p)} {t.baht}</div>
                   </div>

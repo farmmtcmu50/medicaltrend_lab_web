@@ -15,7 +15,7 @@ interface Env { DB: D1Database; UPLOADS: R2Bucket }
 
 const POSTER_TYPES: Record<string, string> = { 'image/webp': 'webp', 'image/jpeg': 'jpg', 'image/png': 'png' };
 const MAX_POSTER = 5 * 1024 * 1024;
-const CATALOG_KEY = 'https://catalog.internal/v2';
+import { CATALOG_KEY } from './stdAdmin';
 
 const toConfig = (r: PackageRow): PackageConfig => ({
   code: r.code, name: r.name, nameEn: r.name_en, detail: r.detail, detailEn: r.detail_en, price: r.price, poster: r.poster,

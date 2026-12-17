@@ -2,10 +2,11 @@
 // Stored in the same bookings tables as the main site (source = 'std'), so it shows up in the Booking Console.
 // mode 'home': blood/sample collection at the customer's address, charged with the same home tariff and slots
 // as the main site; the distance is recomputed from the coordinates (nearest branch) when there are any.
-import { BRANCH_IDS, PRICING, SLOTS, maxKm, travelFee, type BranchId } from '../shared/catalog';
+import { BRANCH_IDS, PRICING, SLOTS, maxKm, travelFee, type BranchId, type Catalog } from '../shared/catalog';
 import { loadHomePricing } from './pricing';
 import { isMapUrl } from '../shared/maps';
 import { STD_BOOKING_DAYS, branchHours, priceStd } from '../shared/std';
+import { stdLandingPrices, stdOf } from '../shared/stdConfig';
 import { cleanRef } from '../shared/ref';
 import { distanceFrom } from './geo';
 import { notifyBooking, type LineEnv } from './line';
@@ -24,7 +25,7 @@ interface StdPayload {
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
-export async function createStdBooking(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+export async function createStdBooking(req: Request, env: Env, ctx: ExecutionContext, catalog: () => Promise<Catalog>): Promise<Response> {
   if (!(req.headers.get('content-type') || '').includes('application/json')) return json({ error: 'json_required' }, 415);
   const p = await req.json<StdPayload>().catch(() => null);
   if (!p || typeof p !== 'object') return json({ error: 'bad_request', detail: 'payload' }, 400);
@@ -81,7 +82,8 @@ export async function createStdBooking(req: Request, env: Env, ctx: ExecutionCon
   try {
     const keys = Array.isArray(p.packages) ? p.packages.filter((k): k is string => typeof k === 'string').slice(0, 10) : [];
     const picks = Array.isArray(p.pathogens) ? p.pathogens.filter((i): i is number => typeof i === 'number').slice(0, 14) : [];
-    priced = priceStd(keys, picks);
+    const std = stdOf(await catalog());
+    priced = priceStd(keys, picks, { packages: stdLandingPrices(std), tiers: std.sti.prices });
   } catch (e) {
     return bad('packages: ' + (e as Error).message);
   }

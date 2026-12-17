@@ -1,7 +1,8 @@
 // Catalog + pricing rules shared by the browser app and the Worker.
 // The Worker recomputes every booking total with these same functions, so the
 // price a customer sees and the price stored in D1 can never drift apart.
-import { STD_PACKAGES, STD_PATHOGENS, TIER_CAPS, TIER_PRICES } from './std';
+import { STD_PATHOGENS, TIER_CAPS } from './std';
+import { DEFAULT_STD_CONFIG, stdItemName, stdOf, type StdConfig } from './stdConfig';
 import snapshot from './catalog-snapshot.json';
 
 export const SHEET_ID = '1YNt4ugp0EVdl7g4yXsMWGYwW-kyl-adVhFT6YaYcMs0';
@@ -23,6 +24,8 @@ export interface Catalog {
   popular: Popular[];
   source: 'live' | 'cache' | 'snapshot';
   syncedAt: string | null;
+  /** HIV / STD section set in the Booking Console (prices resolved from sheet codes). Missing = defaults. */
+  std?: StdConfig;
 }
 
 export const PRICING = {
@@ -116,17 +119,25 @@ export const stiTierName = (cap: number) => `STI PCR ${cap} เชื้อ`;
 export const stiCap = (name: string): number | null => { const m = name.match(/^STI PCR (\d+) เชื้อ$/); return m && TIER_CAPS.includes(+m[1]) ? +m[1] : null; };
 
 export interface StdItem { key: string; name: string; price: number; cap?: number }
-export const STD_ITEMS: StdItem[] = [
-  ...STD_PACKAGES.filter(p => p.key !== 'p1').map(p => ({ key: p.key, name: 'STD ' + p.name, price: p.price })),
-  ...TIER_CAPS.map((cap, i) => ({ key: 'sti' + cap, name: stiTierName(cap), price: TIER_PRICES[i], cap })),
-];
+/** Bookable STD items: the active packages ("STD " + name) and the STI PCR tiers. */
+export function stdItems(std: StdConfig = DEFAULT_STD_CONFIG): StdItem[] {
+  return [
+    ...std.packages.filter(p => p.active).map(p => ({ key: p.id, name: stdItemName(p), price: p.price })),
+    ...TIER_CAPS.map((cap, i) => ({ key: 'sti' + cap, name: stiTierName(cap), price: std.sti.prices[i], cap })),
+  ];
+}
 const STI_NAMES = TIER_CAPS.map(stiTierName);
 /** STD items already contained in a bigger package (Complete = Basic + STI PCR 14, and so on). */
-export const STD_INCLUDES: Record<string, string[]> = {
-  'STD Complete': ['STD Basic', ...STI_NAMES],
-  'STD Complete + HPV': ['STD Basic', 'STD Complete', ...STI_NAMES],
-  'STD Early Detection': ['STD Basic', 'STD Complete', 'STD Complete + HPV', ...STI_NAMES],
-};
+export function stdIncludes(std: StdConfig = DEFAULT_STD_CONFIG): Record<string, string[]> {
+  const byId = new Map(std.packages.map(p => [p.id, p]));
+  const out: Record<string, string[]> = {};
+  for (const p of std.packages) {
+    const inc = p.includes.map(id => byId.get(id)).filter(Boolean).map(q => stdItemName(q!));
+    if (p.includesSti) inc.push(...STI_NAMES);
+    if (inc.length) out[stdItemName(p)] = inc;
+  }
+  return out;
+}
 /** A popular card whose price tiers are pathogen counts ("3 เชื้อ", "7 เชื้อ"…) books STI PCR through the pathogen popup. */
 export const isStiCard = (p: { tiers?: { label: string }[] }) =>
   !!p.tiers?.length && p.tiers.every(t => /^\d+\s*(เชื้อ|pathogens?)$/i.test(t.label.trim()));
@@ -134,10 +145,11 @@ export const isStiCard = (p: { tiers?: { label: string }[] }) =>
 export const STD_PATHOGEN_CODES = STD_PATHOGENS.map(p => p[0]);
 
 /** Why a person's STD selection cannot be booked, or null. Pathogens are required exactly when an STI tier is chosen. */
-export function stdSelectionError(packages: string[], pathogens: string[] | undefined): string | null {
+export function stdSelectionError(packages: string[], pathogens: string[] | undefined, std: StdConfig = DEFAULT_STD_CONFIG): string | null {
   const tiers = packages.filter(n => stiCap(n) !== null);
   if (tiers.length > 1) return 'one STI tier per person';
-  for (const n of packages) if ((STD_INCLUDES[n] ?? []).some(x => packages.includes(x))) return 'STD packages overlap';
+  const includes = stdIncludes(std);
+  for (const n of packages) if ((includes[n] ?? []).some(x => packages.includes(x))) return 'STD packages overlap';
   const picks = pathogens ?? [];
   if (!tiers.length) return picks.length ? 'pathogens without an STI tier' : null;
   const cap = stiCap(tiers[0])!;
@@ -146,10 +158,10 @@ export function stdSelectionError(packages: string[], pathogens: string[] | unde
   return null;
 }
 
-export function packagePrices(pkgs: Pkg[], popular: Popular[] = POPULAR): Map<string, number> {
+export function packagePrices(pkgs: Pkg[], popular: Popular[] = POPULAR, std: StdConfig = DEFAULT_STD_CONFIG): Map<string, number> {
   const m = new Map<string, number>();
   for (const p of pkgs) m.set(p.name, p.price);
-  for (const p of STD_ITEMS) m.set(p.name, p.price);
+  for (const p of stdItems(std)) m.set(p.name, p.price);
   for (const p of popular) {
     if (p.tiers) for (const t of p.tiers) m.set(popularKey(p, t), t.price);
     else if (p.price) m.set(p.name, p.price);
@@ -205,6 +217,7 @@ const pacNo = (t: Test) => Number(t.id?.match(PAC_RE)?.[1] ?? 9999);
 
 export function buildCatalog(
   rows: Test[], source: Catalog['source'], syncedAt: string | null, popular: Popular[] = POPULAR, pkgConfig: PackageConfig[] | null = null,
+  stdConfig: StdConfig = DEFAULT_STD_CONFIG,
 ): Catalog {
   const pacs = rows.filter(isPackage)
     .sort((a, b) => pacNo(a) - pacNo(b))
@@ -225,11 +238,13 @@ export function buildCatalog(
     .map(p => (p.code && !p.tiers?.length && byCode.has(p.code.toUpperCase()) ? { ...p, price: byCode.get(p.code.toUpperCase()) } : p))
     // A card with no price (e.g. its sheet code is missing from the sheet) cannot be booked: leave it off the page.
     .filter(p => (p.tiers?.length ? p.tiers.every(t => typeof t.price === 'number') : typeof p.price === 'number' && p.price > 0));
-  return { tests, packages, pacs, popular: linked, source, syncedAt };
+  // HIV / STD packages linked to a sheet code follow the sheet's retail price.
+  const std: StdConfig = { ...stdConfig, packages: stdConfig.packages.map(p => (p.code && byCode.get(p.code) ? { ...p, price: byCode.get(p.code)! } : p)) };
+  return { tests, packages, pacs, popular: linked, source, syncedAt, std };
 }
 
-export const snapshotCatalog = (popular?: Popular[], pkgConfig?: PackageConfig[] | null): Catalog =>
-  buildCatalog(snapshot as Test[], 'snapshot', null, popular, pkgConfig ?? null);
+export const snapshotCatalog = (popular?: Popular[], pkgConfig?: PackageConfig[] | null, stdConfig?: StdConfig): Catalog =>
+  buildCatalog(snapshot as Test[], 'snapshot', null, popular, pkgConfig ?? null, stdConfig);
 
 // ---------- ordering / posters ----------
 
@@ -294,7 +309,7 @@ export interface PricedPerson { items: PricedItem[]; subtotal: number }
 
 /** Prices each person's selection against a catalog. Unknown names are reported, not guessed. */
 export function priceSelection(cat: Catalog, persons: PersonSelection[]) {
-  const pk = packagePrices(cat.packages, cat.popular);
+  const pk = packagePrices(cat.packages, cat.popular, stdOf(cat));
   const tests = new Map(cat.tests.map(t => [t.n, t.p]));
   const unknown: string[] = [];
   const priced: PricedPerson[] = persons.map(p => {

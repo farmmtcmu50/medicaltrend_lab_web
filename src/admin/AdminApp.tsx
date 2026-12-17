@@ -17,6 +17,7 @@ import PackagesAdmin from './PackagesAdmin';
 import PopularAdmin from './PopularAdmin';
 import PrintSlip from './PrintSlip';
 import SettingsAdmin from './SettingsAdmin';
+import StdAdmin from './StdAdmin';
 
 const fmt = (n: number | null | undefined) => (n || 0).toLocaleString('en-US');
 const bkkToday = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
@@ -38,7 +39,7 @@ const card: CSSProperties = { background: '#fff', border: '1px solid #E4ECF5', b
 const cardTitle: CSSProperties = { fontSize: 14, fontWeight: 700, letterSpacing: '-.01em' };
 const outlineBtn: CSSProperties = { border: '1.5px solid #CFE0F1', background: '#fff', color: '#0B4F9E', fontSize: 12, fontWeight: 700, padding: '8px 14px', borderRadius: 999, cursor: 'pointer' };
 
-type Route = { view: 'dash' } | { view: 'bookings' } | { view: 'calendar' } | { view: 'popular' } | { view: 'packages' } | { view: 'settings' } | { view: 'detail'; ref: string } | { view: 'print'; ref: string };
+type Route = { view: 'dash' } | { view: 'bookings' } | { view: 'calendar' } | { view: 'popular' } | { view: 'packages' } | { view: 'std' } | { view: 'settings' } | { view: 'detail'; ref: string } | { view: 'print'; ref: string };
 function parseHash(): Route {
   const h = location.hash.replace(/^#\/?/, '');
   if (h.startsWith('b/')) return { view: 'detail', ref: decodeURIComponent(h.slice(2)) };
@@ -47,6 +48,7 @@ function parseHash(): Route {
   if (h === 'calendar') return { view: 'calendar' };
   if (h === 'popular') return { view: 'popular' };
   if (h === 'packages') return { view: 'packages' };
+  if (h === 'std') return { view: 'std' };
   if (h === 'settings') return { view: 'settings' };
   return { view: 'dash' };
 }
@@ -86,6 +88,7 @@ export default function AdminApp() {
     calendar: ['ปฏิทินนัด', 'นัดทั้งหมดตามวันนัดหมาย · กดวันที่เพื่อดูรายการนัดของวันนั้น แล้วกดรายการเพื่อจัดการ'],
     popular: ['Popular tests', 'รูปโฆษณาและรายการตรวจยอดนิยมใน STEP 2 ของหน้าจอง · เก็บไว้หลายรายการแล้วสลับแสดงหรือซ่อนได้'],
     packages: ['Packages', 'แพ็กเกจใน STEP 3 ของหน้าจอง · เริ่มจาก Master Price List แล้วแก้ชื่อ คำอธิบาย ราคา รูป และเปิด/ปิดการแสดงได้'],
+    std: ['HIV / STD', 'ส่วนตรวจ HIV และโรคติดต่อทางเพศสัมพันธ์บนหน้าจอง · แพ็กเกจ ข้อความไทย/อังกฤษ ราคา และราคา STI PCR ตามจำนวนเชื้อ'],
     settings: ['ตั้งค่า', 'อัตราค่าบริการเจาะเลือดถึงบ้าน และ Google Analytics หน้าการจองสำเร็จ · มีผลทันทีหลังบันทึก'],
     detail: ['รายละเอียดการจอง', 'ตรวจรายการของผู้รับบริการแต่ละคน ยืนยันนัด อัปเดตสถานะ และบันทึกหมายเหตุ'],
     print: ['ใบนัดหมาย', ''],
@@ -130,6 +133,7 @@ export default function AdminApp() {
           <NavBtn on={route.view === 'calendar'} label="ปฏิทินนัด" onClick={() => go('/calendar')} />
           <NavBtn on={route.view === 'popular'} label="Popular tests" onClick={() => go('/popular')} />
           <NavBtn on={route.view === 'packages'} label="Packages" onClick={() => go('/packages')} />
+          <NavBtn on={route.view === 'std'} label="HIV / STD" onClick={() => go('/std')} />
           <NavBtn on={route.view === 'settings'} label="ตั้งค่า" onClick={() => go('/settings')} />
           <a href="/" target="_blank" rel="noopener" className="a-nav" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, fontWeight: 500, padding: '11px 12px', borderRadius: 11, color: '#DCEBFA' }}>
             <span style={{ width: 7, height: 7, borderRadius: 999, background: 'rgba(255,255,255,.3)' }} />หน้าเว็บจอง ↗
@@ -184,6 +188,7 @@ export default function AdminApp() {
           setDay={d => { setCalDay(d); setCalMonth(d.slice(0, 7)); }} open={ref => go('/b/' + ref)} />}
         {route.view === 'popular' && <PopularAdmin toast={setToast} />}
         {route.view === 'packages' && <PackagesAdmin toast={setToast} />}
+        {route.view === 'std' && <StdAdmin toast={setToast} />}
         {route.view === 'settings' && <SettingsAdmin toast={setToast} />}
         {route.view === 'detail' && <BookingDetail key={route.ref} ref_={route.ref} toast={setToast} />}
       </main>

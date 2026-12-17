@@ -32,6 +32,7 @@ import { bookingHours } from '../shared/std';
 import { slipResponse } from './slip';
 import { isTaggedPage, taggedPage } from './analytics';
 import { createStdBooking } from './std';
+import { CATALOG_KEY, loadStdConfig } from './stdAdmin';
 import { addDays, bangkokToday, bookingRef, json } from './util';
 
 export interface Env extends AccessEnv, LineEnv, MailEnv {
@@ -54,7 +55,7 @@ export default {
       if (url.pathname === '/api/pricing' && req.method === 'GET') return await pricingResponse(env);
       if (url.pathname === '/api/bookings' && req.method === 'POST') return await createBooking(req, env, ctx);
       if (url.pathname === '/api/maps/resolve' && req.method === 'POST') return await resolveMapLink(req);
-      if (url.pathname === '/api/std/bookings' && req.method === 'POST') return await createStdBooking(req, env, ctx);
+      if (url.pathname === '/api/std/bookings' && req.method === 'POST') return await createStdBooking(req, env, ctx, () => loadCatalog(env, ctx));
       if (url.pathname.startsWith('/api/posters/') && req.method === 'GET') return await servePoster(url.pathname.slice('/api/posters/'.length), env);
       if (url.pathname === '/api/distance' && req.method === 'GET') return await distanceResponse(url, env, ctx);
       if (url.pathname === '/api/slip' && req.method === 'POST') return await slipResponse(req, env);
@@ -101,12 +102,13 @@ const isAdminPage = (path: string) => path === '/admin' || path.startsWith('/adm
 
 async function loadCatalog(env: Env, ctx: ExecutionContext): Promise<Catalog> {
   const cache = caches.default;
-  const key = new Request('https://catalog.internal/v2');
+  const key = new Request(CATALOG_KEY);
   const hit = await cache.match(key);
   if (hit) return hit.json();
 
   const popular = (await loadPopular(env)) ?? undefined;
   const pkgConfig = await loadPackageConfig(env);
+  const stdConfig = await loadStdConfig(env);
   let cat: Catalog;
   try {
     const res = await fetch(
@@ -116,7 +118,7 @@ async function loadCatalog(env: Env, ctx: ExecutionContext): Promise<Catalog> {
     if (!res.ok) throw new Error('sheet http ' + res.status);
     const rows = parseSheet(await res.text());
     const now = new Date().toISOString();
-    cat = buildCatalog(rows, 'live', now, popular, pkgConfig);
+    cat = buildCatalog(rows, 'live', now, popular, pkgConfig, stdConfig);
     ctx.waitUntil(env.DB.prepare(
       'INSERT INTO catalog_cache (id, rows_json, synced_at) VALUES (1, ?1, ?2) ' +
       'ON CONFLICT (id) DO UPDATE SET rows_json = excluded.rows_json, synced_at = excluded.synced_at',
@@ -125,7 +127,7 @@ async function loadCatalog(env: Env, ctx: ExecutionContext): Promise<Catalog> {
     console.warn('sheet unavailable, falling back', err);
     const row = await env.DB.prepare('SELECT rows_json, synced_at FROM catalog_cache WHERE id = 1')
       .first<{ rows_json: string; synced_at: string }>().catch(() => null);
-    cat = row ? buildCatalog(JSON.parse(row.rows_json) as Test[], 'cache', row.synced_at, popular, pkgConfig) : snapshotCatalog(popular, pkgConfig);
+    cat = row ? buildCatalog(JSON.parse(row.rows_json) as Test[], 'cache', row.synced_at, popular, pkgConfig, stdConfig) : snapshotCatalog(popular, pkgConfig, stdConfig);
   }
 
   ctx.waitUntil(cache.put(key, new Response(JSON.stringify(cat), {
@@ -194,6 +196,11 @@ async function createBooking(req: Request, env: Env, ctx: ExecutionContext) {
   }
 
   const cat = await loadCatalog(env, ctx);
+  // STD rules (overlapping packages, STI pathogens) follow the packages set in the Console.
+  for (const person of p.persons) {
+    const stdError = stdSelectionError(person.packages, person.pathogens, cat.std);
+    if (stdError) return json({ error: 'bad_request', detail: stdError }, 400);
+  }
   const { priced, unknown, subtotal } = priceSelection(cat, p.persons);
   if (unknown.length) return json({ error: 'catalog_changed', unknown }, 409);
   const travel = travelFee(p.mode, v.distanceKm ?? 0, p.persons.length, hp);
@@ -265,8 +272,6 @@ function validate(p: BookingPayload, upload: File | null, areaKm: number) {
     need(person.packages.length + person.tests.length <= 60, 'too many items');
     need([...person.packages, ...person.tests].every(x => typeof x === 'string' && x.length <= 200), 'item');
     need(person.pathogens === undefined || (Array.isArray(person.pathogens) && person.pathogens.every(x => typeof x === 'string')), 'pathogens');
-    const stdError = stdSelectionError(person.packages, person.pathogens);
-    need(!stdError, stdError || '');
   }
 
   const c = p.contact || ({} as BookingPayload['contact']);

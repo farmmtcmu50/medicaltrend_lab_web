@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react';
 import {
-  BRANCH_IDS, PRICING, STD_INCLUDES, isStiCard, maxKm, minHomeFee, packagePrices, stiCap, stiTierName, popularKey, posterFor, snapshotCatalog, travelFee, travelTierLabel,
+  BRANCH_IDS, PRICING, isStiCard, stdIncludes, maxKm, minHomeFee, packagePrices, stiCap, stiTierName, popularKey, posterFor, snapshotCatalog, travelFee, travelTierLabel,
   type BranchId, type Catalog, type PatientType,
 } from '../shared/catalog';
 import { bookingHours } from '../shared/std';
-import { STD_PATHOGENS, TIER_CAPS, TIER_PRICES, tierPrice } from '../shared/std';
-import { copyAll } from './std/copy';
+import { STD_PATHOGENS, TIER_CAPS, tierPrice } from '../shared/std';
+import { stdItemName, stdOf } from '../shared/stdConfig';
 import { detectRef } from './ref';
 import { useHomePricing } from './usePricing';
 import type { DistanceResult } from '../shared/geo';
@@ -84,7 +84,6 @@ export default function App() {
   const L = useCallback((th: string, e: string) => (en ? e : th), [en]);
   const pw = (n: number) => (en ? (n === 1 ? ' person' : ' people') : ' ท่าน');
   const personLabel = (i: number) => L('คนที่ ', 'Person ') + (i + 1);
-  const stdCopy = useMemo(() => copyAll()[en ? 'en' : 'th'], [en]);
 
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   const setLang = (l: Lang) => {
@@ -121,7 +120,10 @@ export default function App() {
   }, [poster]);
 
   // ---- pricing (same rules the Worker applies)
-  const pkPrice = useMemo(() => packagePrices(catalog.packages, catalog.popular), [catalog]);
+  const std = stdOf(catalog);
+  const pkPrice = useMemo(() => packagePrices(catalog.packages, catalog.popular, stdOf(catalog)), [catalog]);
+  const STD_INCLUDES = useMemo(() => stdIncludes(stdOf(catalog)), [catalog]);
+  const stiPrices = std.sti.prices;
   const testPrice = useMemo(() => new Map(catalog.tests.map(x => [x.n, x.p])), [catalog]);
   const pkgSum = (p: Person) => p.pks.reduce((a, k) => a + (pkPrice.get(k) ?? 0), 0);
   const pickedSum = (p: Person) => p.picked.reduce((a, k) => a + (testPrice.get(k) ?? 0), 0);
@@ -651,7 +653,7 @@ export default function App() {
                     <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, paddingTop: 6 }}>
                       <span style={{ display: 'flex', flexDirection: 'column' }}>
                         <span style={{ fontSize: 11.5, color: '#6B7F99' }}>{curSti ? `STI PCR ${stiCap(curSti)} ${L('เชื้อ', 'pathogens')}` : L('เริ่มต้น', 'From')}</span>
-                        <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-.02em', color: '#0B4F9E', whiteSpace: 'nowrap' }}>฿{ui.fmt(curSti ? pkPrice.get(curSti) : TIER_PRICES[0])}</span>
+                        <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-.02em', color: '#0B4F9E', whiteSpace: 'nowrap' }}>฿{ui.fmt(curSti ? pkPrice.get(curSti) : stiPrices[0])}</span>
                       </span>
                       <button onClick={() => setStiOpen(true)} style={ui.popularBtn(!!curSti)} aria-pressed={!!curSti}>{curSti ? L('แก้ไขเชื้อ', 'Edit pathogens') : L('เลือกเชื้อ', 'Choose pathogens')}</button>
                     </div>
@@ -697,21 +699,22 @@ export default function App() {
           </p>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(250px, 100%), 1fr))', gap: 16 }}>
-          {stdCopy.packages.filter(p => p.name !== 'STI PCR 14').map(p => {
-            const name = 'STD ' + p.name;
+          {std.packages.filter(p => p.active).map(p => {
+            const name = stdItemName(p);
+            const tx = en ? p.en : p.th;
             const on = cur.pks.includes(name);
             const covered = cur.pks.find(k => (STD_INCLUDES[k] ?? []).includes(name));
             return (
-              <div key={name} style={{ ...ui.popularCard(on || !!covered), padding: '18px 18px 20px', display: 'flex', flexDirection: 'column', gap: 9 }}>
+              <div key={p.id} style={{ ...ui.popularCard(on || !!covered), padding: '18px 18px 20px', display: 'flex', flexDirection: 'column', gap: 9 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
                   <span style={{ fontSize: 16, fontWeight: 700 }}>{p.name}</span>
-                  {'featured' in p && p.featured && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0B6E60', background: '#DFF5F0', padding: '3px 8px', borderRadius: 999 }}>{L('แนะนำ', 'Recommended')}</span>}
+                  {p.featured && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0B6E60', background: '#DFF5F0', padding: '3px 8px', borderRadius: 999 }}>{L('แนะนำ', 'Recommended')}</span>}
                 </div>
-                <div style={{ fontSize: 12.5, color: '#536C89' }}>{p.sub} · {p.tat}</div>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.55, color: '#3D5674' }}>{p.items.map(x => <li key={x}>{x}</li>)}</ul>
-                <div style={{ fontSize: 11.5, color: '#8FA6C0' }}>{p.sample}</div>
+                <div style={{ fontSize: 12.5, color: '#536C89' }}>{[tx.sub, tx.tat].filter(Boolean).join(' · ')}</div>
+                {tx.items.length > 0 && <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.55, color: '#3D5674' }}>{tx.items.map(x => <li key={x}>{x}</li>)}</ul>}
+                {tx.sample && <div style={{ fontSize: 11.5, color: '#8FA6C0' }}>{tx.sample}</div>}
                 <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, paddingTop: 6 }}>
-                  <span style={{ fontSize: 20, fontWeight: 700, color: '#0B4F9E' }}>฿{p.price}</span>
+                  <span style={{ fontSize: 20, fontWeight: 700, color: '#0B4F9E' }}>฿{ui.fmt(p.price)}</span>
                   {covered && !on
                     ? <span style={{ fontSize: 11.5, color: '#0B6E60', fontWeight: 600 }}>{L('รวมอยู่ใน ', 'Included in ')}{covered.replace(/^STD /, '')}</span>
                     : <button onClick={() => toggleStd(name)} style={ui.popularBtn(on)} aria-pressed={on}>{on ? L('เลือกแล้ว ✓', 'Selected ✓') : L('เลือก', 'Select')}</button>}
@@ -721,13 +724,13 @@ export default function App() {
           })}
           <div style={{ ...ui.popularCard(cur.pks.some(k => stiCap(k) !== null)), padding: '18px 18px 20px', display: 'flex', flexDirection: 'column', gap: 9 }}>
             <span style={{ fontSize: 16, fontWeight: 700 }}>STI PCR · {L('เลือกเชื้อเอง', 'choose pathogens')}</span>
-            <div style={{ fontSize: 12.5, color: '#536C89', lineHeight: 1.55 }}>{L('Realtime PCR จากตัวอย่างครั้งเดียว · รู้ผลใน 3 วัน · เลือกเชื้อที่ต้องการ ราคาคิดตามจำนวนเชื้อ', 'Realtime PCR from one sample · results in 3 days · pick the pathogens, priced by how many')}</div>
+            <div style={{ fontSize: 12.5, color: '#536C89', lineHeight: 1.55 }}>{en ? std.sti.en.desc : std.sti.th.desc}</div>
             <div style={{ fontSize: 11.5, color: '#8FA6C0', lineHeight: 1.5 }}>{STD_PATHOGENS.map(x => en ? x[3] : x[2]).filter((v, i, a) => a.indexOf(v) === i).join(' · ')}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginTop: 'auto', paddingTop: 6 }}>
               {TIER_CAPS.map((cap, i) => (
                 <span key={cap} style={{ ...ui.tierBtn(curSti === stiTierName(cap)), cursor: 'default' }}>
                   <span style={{ fontWeight: 700 }}>{L('≤ ', 'up to ')}{cap} {L('เชื้อ', 'pathogens')}</span>
-                  <span style={{ opacity: .72 }}>฿{ui.fmt(TIER_PRICES[i])}</span>
+                  <span style={{ opacity: .72 }}>฿{ui.fmt(stiPrices[i])}</span>
                 </span>
               ))}
               <button onClick={() => setStiOpen(true)} style={{ ...ui.popularBtn(!!curSti), marginTop: 6, width: '100%' }} aria-pressed={!!curSti}>
@@ -1062,7 +1065,7 @@ export default function App() {
       </footer>
 
       {/* ---------------------------------------------------------------- STI PCR pathogen popup */}
-      {stiOpen && <StiPicker en={en} who={personLabel(act)} initial={cur.pathogens} onClose={() => setStiOpen(false)} onSave={saveSti} />}
+      {stiOpen && <StiPicker en={en} prices={stiPrices} who={personLabel(act)} initial={cur.pathogens} onClose={() => setStiOpen(false)} onSave={saveSti} />}
 
       {/* ---------------------------------------------------------------- poster popup */}
       {poster && (
@@ -1123,7 +1126,7 @@ export default function App() {
 const stepperBtn: CSSProperties = { width: 34, height: 34, border: 0, borderRadius: 999, background: '#EAF3FF', color: '#0B4F9E', fontSize: 18, fontWeight: 700, lineHeight: 1, cursor: 'pointer' };
 
 /** Choose STI PCR pathogens; the count sets the size and price (≤3 ฿1,200 · ≤7 ฿1,600 · ≤11 ฿1,800 · 14 ฿2,100). */
-function StiPicker({ en, who, initial, onClose, onSave }: { en: boolean; who: string; initial: string[]; onClose: () => void; onSave: (codes: string[]) => void }) {
+function StiPicker({ en, prices, who, initial, onClose, onSave }: { en: boolean; prices: number[]; who: string; initial: string[]; onClose: () => void; onSave: (codes: string[]) => void }) {
   const L = (th: string, e: string) => (en ? e : th);
   const [picked, setPicked] = useState<string[]>(initial);
   useEffect(() => {
@@ -1152,7 +1155,7 @@ function StiPicker({ en, who, initial, onClose, onSave }: { en: boolean; who: st
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {TIER_CAPS.map((c, i) => (
               <span key={c} style={{ fontSize: 12, padding: '6px 10px', borderRadius: 999, border: '1.5px solid ' + (n && c === cap ? '#1466C7' : '#E4ECF5'), background: n && c === cap ? '#EAF3FF' : '#fff', color: n && c === cap ? '#0B4F9E' : '#6B7F99', fontWeight: n && c === cap ? 700 : 500 }}>
-                {i === 0 ? '1–3' : `${TIER_CAPS[i - 1] + 1}–${c}`} {L('เชื้อ', 'pathogens')} ฿{TIER_PRICES[i].toLocaleString('en-US')}
+                {i === 0 ? '1–3' : `${TIER_CAPS[i - 1] + 1}–${c}`} {L('เชื้อ', 'pathogens')} ฿{prices[i].toLocaleString('en-US')}
               </span>
             ))}
             <button onClick={() => setPicked(all ? [] : STD_PATHOGENS.map(x => x[0]))} style={{ marginLeft: 'auto', border: 0, background: 'transparent', color: '#0B4F9E', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', textDecoration: 'underline' }}>{all ? L('ล้างทั้งหมด', 'Clear all') : L('เลือกครบ 14 เชื้อ', 'Select all 14')}</button>
@@ -1173,7 +1176,7 @@ function StiPicker({ en, who, initial, onClose, onSave }: { en: boolean; who: st
         <div style={{ padding: '14px 22px 18px', borderTop: '1px solid #EEF3F9', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
           <span style={{ display: 'flex', flexDirection: 'column', marginRight: 'auto' }}>
             <span style={{ fontSize: 12, color: '#6B7F99' }}>{n ? L(`เลือก ${n} เชื้อ · STI PCR ${cap} เชื้อ`, `${n} chosen · STI PCR ${cap}`) : L('ยังไม่ได้เลือกเชื้อ', 'No pathogens chosen')}</span>
-            <span style={{ fontSize: 22, fontWeight: 700, color: '#0B4F9E' }}>฿{tierPrice(n).toLocaleString('en-US')}</span>
+            <span style={{ fontSize: 22, fontWeight: 700, color: '#0B4F9E' }}>฿{tierPrice(n, prices).toLocaleString('en-US')}</span>
           </span>
           {initial.length > 0 && <button onClick={() => onSave([])} style={{ border: '1.5px solid #F3CFD1', background: '#fff', color: '#A3242A', fontSize: 13, fontWeight: 700, padding: '11px 16px', borderRadius: 12, cursor: 'pointer' }}>{L('นำออก', 'Remove')}</button>}
           <button onClick={() => onSave(picked)} disabled={!n} style={{ border: 0, background: n ? '#17B8A6' : '#B9CDE3', color: n ? '#042F2A' : '#fff', fontSize: 14, fontWeight: 700, padding: '12px 20px', borderRadius: 12, cursor: n ? 'pointer' : 'default' }}>

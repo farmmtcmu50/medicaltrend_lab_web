@@ -40,8 +40,14 @@ export const STD_PATHOGENS: [string, string, string, string][] = [
 ];
 
 export const TIER_CAPS = [3, 7, 11, 14];
+/** Default STI PCR prices by tier; the live ones are set in the Booking Console (shared/stdConfig.ts). */
 export const TIER_PRICES = [1200, 1600, 1800, 2100];
-export const tierPrice = (n: number) => n <= 0 ? 0 : n <= 3 ? 1200 : n <= 7 ? 1600 : n <= 11 ? 1800 : 2100;
+/** STI PCR price for n pathogens with the given tier prices (defaults to TIER_PRICES). */
+export function tierPrice(n: number, prices: readonly number[] = TIER_PRICES): number {
+  if (n <= 0) return 0;
+  const i = TIER_CAPS.findIndex(c => n <= c);
+  return prices[i < 0 ? TIER_CAPS.length - 1 : i];
+}
 
 /** Branch order on the STD page matches BRANCH_IDS. Opening hours [from, to) by weekday (0 = Sunday). */
 export function branchHours(branch: BranchId, dow: number): [number, number] | null {
@@ -69,11 +75,11 @@ export const STD_BOOKING_DAYS = 60;
 export interface StdLine { key: StdKey; name: string; price: number }
 
 /**
- * Prices a selection. Throws on anything the page itself would never produce:
+ * Prices a selection (prices from the Console via stdLandingPrices; built-in defaults otherwise). Throws on anything the page itself would never produce:
  * unknown keys, a package already covered by another, "unsure" mixed with others,
  * or a custom panel without pathogens.
  */
-export function priceStd(keys: string[], pathogens: number[]): { lines: StdLine[]; total: number; unsure: boolean } {
+export function priceStd(keys: string[], pathogens: number[], prices?: { packages: Record<string, number>; tiers: readonly number[] }): { lines: StdLine[]; total: number; unsure: boolean } {
   const ks = [...new Set(keys)] as StdKey[];
   if (!ks.length) throw new Error('empty');
   if (ks.some(k => !STD_KEY_ORDER.includes(k))) throw new Error('unknown key');
@@ -90,10 +96,10 @@ export function priceStd(keys: string[], pathogens: number[]): { lines: StdLine[
   const lines = ks.sort((a, b) => STD_KEY_ORDER.indexOf(a) - STD_KEY_ORDER.indexOf(b)).map((k): StdLine => {
     if (k === 'custom') {
       const codes = picks.map(i => STD_PATHOGENS[i][0]).join(', ');
-      return { key: k, name: `PCR เลือกเชื้อเอง · ${picks.length} เชื้อ (${codes})`, price: tierPrice(picks.length) };
+      return { key: k, name: `PCR เลือกเชื้อเอง · ${picks.length} เชื้อ (${codes})`, price: tierPrice(picks.length, prices?.tiers) };
     }
     const p = STD_PACKAGES.find(x => x.key === k)!;
-    return { key: k, name: 'STD ' + p.name, price: p.price };
+    return { key: k, name: 'STD ' + p.name, price: prices?.packages[k] ?? p.price };
   });
   return { lines, total: lines.reduce((a, l) => a + l.price, 0), unsure: false };
 }
