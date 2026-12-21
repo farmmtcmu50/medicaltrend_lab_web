@@ -305,16 +305,15 @@ export default function App() {
   const barSummary = persons.length + pw(persons.length) + ' · ' + pkCount + L(' แพ็กเกจ · ', ' packages · ') +
     pickCount + L(' รายการเดี่ยว', ' single tests') + (isHome && travel ? L(' · ค่าเดินทาง ฿', ' · travel ฿') + ui.fmt(travel) : '');
 
-  const lineItems = persons.map((p, i) => {
-    const cnt = p.picked.length;
-    if (hasRx && p.pks.length + cnt === 0) return { label: personLabel(i) + ' · ' + t.rxPersonLabel, note: t.rxPendingNote, value: t.rxPending };
-    return {
-      label: personLabel(i) + ' · ' + (p.pks.length ? p.pks.map(k => (stiCap(k) !== null ? k + ' (' + p.pathogens.join(', ') + ')' : k)).join(' + ') : L('ไม่เลือกแพ็กเกจ', 'No package')),
-      note: (p.pks.length ? L('แพ็กเกจ ฿', 'Package ฿') + ui.fmt(pkgSum(p)) : L('เฉพาะรายการเดี่ยว', 'Single tests only')) +
-        (cnt ? L(' + รายการเดี่ยว ', ' + ') + cnt + L(' รายการ', ' single tests') : ''),
-      value: '฿' + ui.fmt(personSum(p)),
-    };
-  }).concat(isHome ? [{
+  // STEP 5: every item of every person with its own price; the person-level line only for a doctor's lab order with no items.
+  const itemLines = (p: Person) => [
+    ...p.pks.map(k => ({ kind: 'package' as const, key: k, label: stiCap(k) !== null && p.pathogens.length ? k + ' (' + p.pathogens.join(', ') + ')' : k, price: pkPrice.get(k) ?? 0 })),
+    ...p.picked.map(k => ({ kind: 'test' as const, key: k, label: k, price: testPrice.get(k) ?? 0 })),
+  ];
+  const removeItem = (i: number, kind: 'package' | 'test', key: string) => updatePerson(i, pp => kind === 'test'
+    ? { ...pp, picked: pp.picked.filter(k => k !== key) }
+    : { ...pp, pks: pp.pks.filter(k => k !== key), pathogens: stiCap(key) !== null ? [] : pp.pathogens });
+  const lineItems = ([] as { label: string; note: string; value: string }[]).concat(isHome ? [{
     label: L('ค่าบริการเจาะเลือดถึงบ้าน', 'Home collection fee'),
     note: L('ระยะ ' + travelTierLabel(distance, hp) + ' กม. · เหมาจ่ายต่อครั้ง ไม่เกิน ' + hp.includedPeople + ' ท่าน', travelTierLabel(distance, hp) + ' km · flat per visit, up to ' + hp.includedPeople + ' people') +
       (persons.length > hp.includedPeople
@@ -939,6 +938,35 @@ export default function App() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ fontSize: 13, color: '#9FC2E0', fontWeight: 500, letterSpacing: '.04em' }}>{t.costSummary}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14, fontSize: 14.5 }}>
+              {persons.map((p, i) => {
+                const items = itemLines(p);
+                return (
+                  <div key={'p' + i} style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingBottom: 13, borderBottom: '1px solid rgba(255,255,255,.14)' }}>
+                    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16 }}>
+                      <span style={{ color: '#E4F1FF', fontWeight: 600 }}>{personLabel(i)}{items.length ? <span style={{ fontWeight: 400, fontSize: 12, color: '#93B6D6' }}> · {items.length} {L('รายการ', items.length === 1 ? 'item' : 'items')}</span> : null}</span>
+                      <span style={{ fontWeight: 700, whiteSpace: 'nowrap', color: '#fff' }}>
+                        {hasRx && !items.length ? t.rxPending : '฿' + ui.fmt(personSum(p))}
+                      </span>
+                    </div>
+                    {!items.length && (
+                      <span style={{ fontSize: 12, color: hasRx ? '#93B6D6' : '#FFD9CC' }}>
+                        {hasRx ? t.rxPersonLabel + ' · ' + t.rxPendingNote : L('ยังไม่ได้เลือกรายการตรวจ', 'No tests selected yet')}
+                      </span>
+                    )}
+                    {items.map(it => (
+                      <div key={it.kind + it.key} className="sum-item" style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: '#C6DCF2' }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.04em', color: it.kind === 'package' ? '#4FE3C1' : '#9FC2E0', border: '1px solid currentColor', borderRadius: 6, padding: '1px 5px', flexShrink: 0 }}>
+                          {it.kind === 'package' ? L('แพ็กเกจ', 'PKG') : L('เดี่ยว', 'TEST')}
+                        </span>
+                        <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.45 }}>{it.label}</span>
+                        <span style={{ whiteSpace: 'nowrap', color: '#E4F1FF', fontWeight: 600 }}>฿{ui.fmt(it.price)}</span>
+                        <button onClick={() => removeItem(i, it.kind, it.key)} aria-label={L('ลบ ', 'Remove ') + it.label} title={L('ลบรายการนี้', 'Remove this item')}
+                          className="sum-del" style={{ width: 26, height: 26, flexShrink: 0, border: '1px solid rgba(255,255,255,.22)', borderRadius: 8, background: 'transparent', color: '#C6DCF2', fontSize: 15, lineHeight: 1, cursor: 'pointer' }}>×</button>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
               {lineItems.map((li, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, paddingBottom: 13, borderBottom: '1px solid rgba(255,255,255,.14)' }}>
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>

@@ -76,3 +76,7 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible { outline: 
   .stat-grid { gap: 12px !important; }
   .stat-grid > div > div:first-child { font-size: 21px !important; }
 }
+
+/* STEP 5 cost summary: remove an item */
+.sum-del:hover { background: rgba(255,255,255,.14) !important; color: #fff !important; border-color: rgba(255,255,255,.5) !important; }
+.sum-del:focus-visible { outline: 2px solid #4FE3C1; outline-offset: 2px; }
