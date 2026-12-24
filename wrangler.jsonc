@@ -15,7 +15,7 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/", "/index.html", "/std", "/slip", "/booking-success", "/admin", "/admin/*", "/admin.html"]
+    "run_worker_first": ["/api/*", "/", "/index.html", "/std", "/slip", "/booking-success", "/corporate", "/admin", "/admin/*", "/admin.html"]
   },
 
   // Back office (/admin). Cloudflare Access is the login; the Worker re-checks the Access token

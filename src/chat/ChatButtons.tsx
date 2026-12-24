@@ -8,7 +8,7 @@ export const FB_PAGE = 'medicaltrendclinic';
 
 declare global { interface Window { gtag?: (...args: unknown[]) => void } }
 
-const lineUrl = (text: string) => 'https://line.me/R/oaMessage/' + encodeURIComponent(LINE_OA) + '/?' + encodeURIComponent(text);
+export const lineUrl = (text: string) => 'https://line.me/R/oaMessage/' + encodeURIComponent(LINE_OA) + '/?' + encodeURIComponent(text);
 const messengerUrl = (text: string, ref: string) => 'https://m.me/' + FB_PAGE + '?ref=' + encodeURIComponent(ref) + '&text=' + encodeURIComponent(text);
 
 const btn: CSSProperties = { width: 54, height: 54, borderRadius: '50%', display: 'grid', placeItems: 'center', boxShadow: '0 12px 28px -10px rgba(4,28,58,.55)', textDecoration: 'none' };

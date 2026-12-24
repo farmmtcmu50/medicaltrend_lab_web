@@ -21,4 +21,4 @@ export type TagScope = 'all' | 'success';
 export const parseScope = (v: unknown): TagScope => (v === 'all' ? 'all' : 'success');
 
 /** Customer pages the Worker adds the tag to when the scope is 'all' (keep in sync with run_worker_first in wrangler.jsonc). */
-export const TAGGED_PAGES = ['/', '/index.html', '/std', '/slip', '/booking-success'];
+export const TAGGED_PAGES = ['/', '/index.html', '/std', '/slip', '/booking-success', '/corporate'];

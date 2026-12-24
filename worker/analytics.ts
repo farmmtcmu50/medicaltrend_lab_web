@@ -1,5 +1,5 @@
 // Google Analytics / Google Ads tags on the customer pages.
-//   GET  /, /std, /slip, /booking-success  pages served with the Google tag snippet in <head> (when IDs are set;
+//   GET  /, /std, /slip, /booking-success, /corporate  pages served with the Google tag snippet in <head> (when IDs are set;
 //                                         only /booking-success unless the scope is 'all')
 //   GET  /api/admin/settings/analytics    current tag IDs + scope + who changed them last
 //   POST /api/admin/settings/analytics    {"ids": "G-XXXX, AW-YYYY", "scope": "all" | "success"} ("" removes the tags)
