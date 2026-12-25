@@ -1,6 +1,6 @@
 // Google tag IDs for the customer pages, set in the Booking Console → Settings.
 // Scope 'success': only /booking-success carries the tag. Scope 'all': every customer page (never /admin).
-// Only IDs are stored, never pasted script: the Worker writes the standard Google snippet itself.
+// Only IDs are stored, never pasted script: the Worker writes the standard Google / Meta snippets itself.
 
 /** GA4 (G-), Google tag (GT-), Google Ads (AW-), Floodlight (DC-) or Tag Manager (GTM-). */
 const TAG_ID = /^(G|GT|AW|DC|GTM)-[A-Z0-9]{4,20}$/;
@@ -22,3 +22,10 @@ export const parseScope = (v: unknown): TagScope => (v === 'all' ? 'all' : 'succ
 
 /** Customer pages the Worker adds the tag to when the scope is 'all' (keep in sync with run_worker_first in wrangler.jsonc). */
 export const TAGGED_PAGES = ['/', '/index.html', '/std', '/slip', '/booking-success', '/corporate'];
+
+/** Meta (Facebook) Pixel ID: digits only. Empty = no Pixel. */
+export function parsePixelId(input: unknown): { ok: true; id: string | null } | { ok: false } {
+  const raw = typeof input === 'string' ? input.trim() : '';
+  if (!raw) return { ok: true, id: null };
+  return /^\d{10,20}$/.test(raw) ? { ok: true, id: raw } : { ok: false };
+}

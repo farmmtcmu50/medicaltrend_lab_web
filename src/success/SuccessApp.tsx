@@ -21,12 +21,13 @@ const L = (th: string, eng: string) => (en ? eng : th);
 
 /** One conversion per booking, even if the page is reloaded or reopened from history. */
 function reportConversion() {
+  // Meta Pixel sends its own Schedule event (no ref or price), see worker/analytics.ts.
   if (!validRef || !window.dataLayer) return;
   const key = 'mt_conv_' + ref;
   try { if (localStorage.getItem(key)) return; localStorage.setItem(key, '1'); } catch { /* storage blocked: report anyway */ }
   const params = { currency: 'THB', value, transaction_id: ref, booking_mode: mode, booking_source: source };
   window.gtag?.('event', 'generate_lead', params);
-  window.dataLayer.push({ event: 'booking_success', booking_ref: ref, ...params });
+  window.dataLayer?.push({ event: 'booking_success', booking_ref: ref, ...params });
 }
 
 export default function SuccessApp() {

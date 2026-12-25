@@ -1,12 +1,12 @@
 // Floating "chat with us" buttons (LINE OA + Facebook Messenger), bottom-right on the customer pages.
 // Plain links (line.me / m.me): no third-party script or cookie, so the cookie banner does not change.
-// Clicks are counted in GA4 as contact_line / contact_messenger when the Google tag is on the page.
+// Clicks are counted in GA4 as contact_line / contact_messenger and as a Meta Pixel Contact event when those are on the page.
 import { useEffect, useState, type CSSProperties } from 'react';
 
 export const LINE_OA = '@medicaltrend';
 export const FB_PAGE = 'medicaltrendclinic';
 
-declare global { interface Window { gtag?: (...args: unknown[]) => void } }
+declare global { interface Window { gtag?: (...args: unknown[]) => void; fbq?: (...args: unknown[]) => void } }
 
 export const lineUrl = (text: string) => 'https://line.me/R/oaMessage/' + encodeURIComponent(LINE_OA) + '/?' + encodeURIComponent(text);
 const messengerUrl = (text: string, ref: string) => 'https://m.me/' + FB_PAGE + '?ref=' + encodeURIComponent(ref) + '&text=' + encodeURIComponent(text);
@@ -32,7 +32,7 @@ export default function ChatButtons({ text, page, lang, bar = false }: { text: s
     return () => { cancelAnimationFrame(id); ro?.disconnect(); };
   }, [bar]);
 
-  const track = (method: 'line' | 'messenger') => window.gtag?.('event', 'contact_' + method, { method, page });
+  const track = (method: 'line' | 'messenger') => { window.gtag?.('event', 'contact_' + method, { method, page }); window.fbq?.('track', 'Contact', { content_name: method, content_category: page }); };
   const th = lang === 'th';
 
   return (

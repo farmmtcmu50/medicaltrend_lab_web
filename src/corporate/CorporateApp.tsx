@@ -6,7 +6,6 @@ import { BRANCH_IDS } from '../../shared/catalog';
 import ChatButtons, { LINE_OA, lineUrl } from '../chat/ChatButtons';
 
 type Lang = 'th' | 'en';
-declare global { interface Window { gtag?: (...args: unknown[]) => void } }
 
 function initialLang(): Lang {
   const q = new URLSearchParams(location.search).get('lang');
@@ -158,7 +157,10 @@ export default function CorporateApp() {
   const c = COPY[lang];
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   const setLang = (l: Lang) => { try { localStorage.setItem('mt_lang', l); } catch { /* ignore */ } setLangState(l); };
-  const track = (where: string) => window.gtag?.('event', 'contact_line', { method: 'line', page: 'corporate', location: where });
+  const track = (where: string) => {
+    window.gtag?.('event', 'contact_line', { method: 'line', page: 'corporate', location: where });
+    window.fbq?.('track', 'Contact', { content_name: 'line', content_category: 'corporate' });
+  };
 
   const LineBtn = ({ text, where, label, light }: { text: string; where: string; label: string; light?: boolean }) => (
     <a href={lineUrl(text)} target="_blank" rel="noopener" onClick={() => track(where)} className="co-line"

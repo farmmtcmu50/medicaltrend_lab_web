@@ -1,57 +1,63 @@
-// Google Analytics / Google Ads tags on the customer pages.
+// Google Analytics / Google Ads tags and the Meta Pixel on the customer pages.
 //   GET  /, /std, /slip, /booking-success, /corporate  pages served with the Google tag snippet in <head> (when IDs are set;
 //                                         only /booking-success unless the scope is 'all')
 //   GET  /api/admin/settings/analytics    current tag IDs + scope + who changed them last
-//   POST /api/admin/settings/analytics    {"ids": "G-XXXX, AW-YYYY", "scope": "all" | "success"} ("" removes the tags)
+//   POST /api/admin/settings/analytics    {"ids": "G-XXXX, AW-YYYY", "pixel": "1234567890", "scope": "all" | "success"}
+//                                         ("" removes the tags)
 // Stored in app_settings ('analytics'). The back office (/admin) never carries a tracking script.
 // Consent (PDPA): Google Consent Mode v2 starts every storage type as denied; the cookie banner added to each
-// tagged page grants analytics/ads storage only after the visitor accepts. The choice is kept in localStorage
-// ('mt_cookie_consent') and can be changed from any link to #cookie-settings.
-import { parseScope, parseTagIds, TAGGED_PAGES, type TagScope } from '../shared/analytics';
+// tagged page grants analytics/ads storage only after the visitor accepts. The Meta Pixel starts with
+// fbq('consent','revoke') and sends nothing until the same banner grants it. The choice is kept in localStorage
+// ('mt_cookie_consent_v2'; v2 since the Meta Pixel was added, so everyone is asked again) and can be changed from any link to #cookie-settings.
+import { parsePixelId, parseScope, parseTagIds, TAGGED_PAGES, type TagScope } from '../shared/analytics';
 import { json } from './util';
 
 interface Env { DB: D1Database }
 const KEY = 'analytics';
+/** Meta Pixel ID given by the clinic; used until a Pixel ID (or an empty one) is saved in the Console. */
+const DEFAULT_PIXEL = '1142996939840347';
 
-export interface AnalyticsSetting { ids: string[]; scope: TagScope; updatedAt: string | null; updatedBy: string | null }
+export interface AnalyticsSetting { ids: string[]; pixel: string | null; scope: TagScope; updatedAt: string | null; updatedBy: string | null }
 
 export async function loadAnalyticsSetting(env: Env): Promise<AnalyticsSetting> {
   const row = await env.DB.prepare('SELECT value, updated_at FROM app_settings WHERE key = ?1').bind(KEY)
     .first<{ value: string; updated_at: string }>().catch(() => null);
   if (row) {
     try {
-      const v = JSON.parse(row.value) as { ids?: unknown; scope?: unknown; by?: string };
+      const v = JSON.parse(row.value) as { ids?: unknown; pixel?: unknown; scope?: unknown; by?: string };
       const ok = parseTagIds(v.ids);
-      if (ok.ok) return { ids: ok.ids, scope: parseScope(v.scope), updatedAt: row.updated_at, updatedBy: v.by ?? null };
+      const px = parsePixelId(v.pixel);
+      if (ok.ok) return { ids: ok.ids, pixel: v.pixel === undefined ? DEFAULT_PIXEL : px.ok ? px.id : null, scope: parseScope(v.scope), updatedAt: row.updated_at, updatedBy: v.by ?? null };
     } catch { /* treat as unset */ }
     console.error('analytics setting is invalid; no tags written');
   }
-  return { ids: [], scope: 'success', updatedAt: null, updatedBy: null };
+  return { ids: [], pixel: DEFAULT_PIXEL, scope: 'success', updatedAt: null, updatedBy: null };
 }
 
 export async function handleAnalyticsAdmin(req: Request, env: Env, email: string): Promise<Response> {
   if (req.method === 'GET') return json(await loadAnalyticsSetting(env));
   if (req.method !== 'POST') return json({ error: 'not_found' }, 404);
-  const body = await req.json<{ ids?: unknown; scope?: unknown }>().catch(() => null);
+  const body = await req.json<{ ids?: unknown; pixel?: unknown; scope?: unknown }>().catch(() => null);
   if (!body) return json({ error: 'bad_request' }, 400);
   const v = parseTagIds(body.ids);
   if (!v.ok) return json({ error: v.error }, 400);
-  if (!v.ids.length) await env.DB.prepare('DELETE FROM app_settings WHERE key = ?1').bind(KEY).run();
-  else await env.DB.prepare(
+  const px = parsePixelId(body.pixel);
+  if (!px.ok) return json({ error: 'pixel_id' }, 400);
+  await env.DB.prepare(
     'INSERT INTO app_settings (key, value, updated_at) VALUES (?1, ?2, ?3) ' +
     'ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at',
-  ).bind(KEY, JSON.stringify({ ids: v.ids, scope: parseScope(body.scope), by: email }), new Date().toISOString()).run();
+  ).bind(KEY, JSON.stringify({ ids: v.ids, pixel: px.id, scope: parseScope(body.scope), by: email }), new Date().toISOString()).run();
   return json(await loadAnalyticsSetting(env));
 }
 
-/** Google's standard snippets. IDs are validated against a strict pattern, so they are safe to inline. */
-function headSnippet(ids: string[]): string {
+/** Google's and Meta's standard snippets. IDs are validated against strict patterns, so they are safe to inline. */
+function headSnippet(ids: string[], pixel: string | null): string {
   const gtm = ids.filter(id => id.startsWith('GTM-'));
   const gtag = ids.filter(id => !id.startsWith('GTM-'));
   // Consent defaults must reach the dataLayer before any tag loads.
   let html = '<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}' +
     'gtag("consent","default",{ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied",analytics_storage:"denied",wait_for_update:500});' +
-    'try{if(localStorage.getItem("mt_cookie_consent")==="granted")gtag("consent","update",{ad_storage:"granted",ad_user_data:"granted",ad_personalization:"granted",analytics_storage:"granted"});}catch(e){}' +
+    'try{if(localStorage.getItem("mt_cookie_consent_v2")==="granted")gtag("consent","update",{ad_storage:"granted",ad_user_data:"granted",ad_personalization:"granted",analytics_storage:"granted"});}catch(e){}' +
     '</script>';
   if (gtag.length) {
     html += `<script async src="https://www.googletagmanager.com/gtag/js?id=${gtag[0]}"></script>` +
@@ -63,7 +69,40 @@ function headSnippet(ids: string[]): string {
       `var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!="dataLayer"?"&l="+l:"";j.async=true;` +
       `j.src="https://www.googletagmanager.com/gtm.js?id="+i+dl;f.parentNode.insertBefore(j,f);})(window,document,"script","dataLayer","${id}");</script>`;
   }
+  if (pixel) html += pixelSnippet(pixel);
   return html;
+}
+
+/**
+ * Meta Pixel, privacy rules agreed with the clinic: loaded only after the visitor accepts cookies (nothing is
+ * fetched from Meta before), no automatic button / page data (autoConfig off), no extra PageView on URL changes.
+ * On /booking-success the booking reference is taken out of the URL before the Pixel loads (kept in
+ * sessionStorage so a reload still works) and the conversion is a plain Schedule event: no ref, price or tests.
+ */
+function pixelSnippet(id: string): string {
+  return `<script>(function(){var ID="${id}",K="mt_cookie_consent_v2",path=location.pathname.replace(/\\/+$/,"")||"/",success=path==="/booking-success",started=false,booking="";
+if(success){try{if(location.search)sessionStorage.setItem("mt_success_q",location.search);else{var sq=sessionStorage.getItem("mt_success_q");if(sq)history.replaceState(history.state,"",path+sq);}}catch(e){}
+booking=(new URLSearchParams(location.search).get("booking")||"").toUpperCase();}
+function granted(){try{return localStorage.getItem(K)==="granted"}catch(e){return false}}
+function start(){if(started||!granted())return;started=true;if(success)history.replaceState(history.state,"",path);
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version="2.0";n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,"script","https://connect.facebook.net/en_US/fbevents.js");
+fbq.disablePushState=true;fbq("set","autoConfig",false,ID);fbq("init",ID);fbq("track","PageView");
+if(success&&/^[A-Z0-9-]{6,24}$/.test(booking)){var once="mt_fb_"+booking;try{if(localStorage.getItem(once))return;localStorage.setItem(once,"1")}catch(e){}fbq("track","Schedule");}}
+window.mtPixel={start:function(){if(window.fbq&&started)fbq("consent","grant");else if(document.readyState==="complete")start();},revoke:function(){if(window.fbq)fbq("consent","revoke");}};
+if(document.readyState==="complete")start();else window.addEventListener("load",start);})();</script>`;
+}
+
+/**
+ * Pages that may carry the Meta Pixel: the home page, /corporate and /booking-success. Never /std or /slip
+ * (health and appointment details), never a success page reached from an STD booking (src=std), and never a
+ * page opened from /std or /slip (the Pixel would send that page as the referrer).
+ */
+function pixelAllowed(req: Request): boolean {
+  const url = new URL(req.url);
+  if (!['/', '/index.html', '/corporate', '/booking-success'].includes(url.pathname)) return false;
+  if (url.pathname === '/booking-success' && url.searchParams.get('src') === 'std') return false;
+  const ref = req.headers.get('referer') || '';
+  return !(ref.startsWith(url.origin + '/std') || ref.startsWith(url.origin + '/slip'));
 }
 
 export const isTaggedPage = (path: string) => TAGGED_PAGES.includes(path);
@@ -72,8 +111,10 @@ export const isTaggedPage = (path: string) => TAGGED_PAGES.includes(path);
 export async function taggedPage(req: Request, env: Env & { ASSETS: Fetcher }): Promise<Response> {
   const path = new URL(req.url).pathname;
   const success = path === '/booking-success';
-  const { ids, scope } = await loadAnalyticsSetting(env);
-  const tag = ids.length > 0 && (success || scope === 'all');
+  const setting = await loadAnalyticsSetting(env);
+  const { ids, scope } = setting;
+  const pixel = setting.pixel && pixelAllowed(req) ? setting.pixel : null;
+  const tag = (ids.length > 0 || !!pixel) && (success || scope === 'all');
   // Fetch without conditional headers: the HTML changes with the setting, not with the deployed file (ETag).
   const page = await env.ASSETS.fetch(new Request(req.url, { method: req.method }));
   const res = new Response(page.body, page);
@@ -82,8 +123,8 @@ export async function taggedPage(req: Request, env: Env & { ASSETS: Fetcher }): 
   if (success) res.headers.set('x-robots-tag', 'noindex');
   if (!tag || !(page.headers.get('content-type') || '').includes('text/html')) return res;
   return new HTMLRewriter()
-    .on('head', { element: el => { el.prepend(headSnippet(ids), { html: true }); } })
-    .on('body', { element: el => { el.append(COOKIE_BANNER, { html: true }); } })
+    .on('head', { element: el => { el.prepend(headSnippet(ids, pixel), { html: true }); } })
+    .on('body', { element: el => { el.append(cookieBanner(!!pixel), { html: true }); } })
     .transform(res);
 }
 
@@ -91,7 +132,7 @@ export async function taggedPage(req: Request, env: Env & { ASSETS: Fetcher }): 
  * Cookie banner (Thai / English from the site's language setting, else ?lang). Shown until the visitor chooses;
  * "accept" and "decline" are equally prominent. Any <a href="#cookie-settings"> reopens it.
  */
-const COOKIE_BANNER = `<div id="mt-cc" role="dialog" aria-live="polite" aria-label="Cookies" hidden>
+const cookieBanner = (pixel: boolean) => `<div id="mt-cc" role="dialog" aria-live="polite" aria-label="Cookies" hidden>
 <style>
 #mt-cc{position:fixed;left:16px;right:16px;bottom:16px;z-index:2147483000;display:flex;justify-content:center;font-family:'IBM Plex Sans Thai','Sarabun','Tahoma',sans-serif}
 #mt-cc[hidden]{display:none}
@@ -104,16 +145,16 @@ const COOKIE_BANNER = `<div id="mt-cc" role="dialog" aria-live="polite" aria-lab
 #mt-cc .y{background:#1466C7;color:#fff}
 @media print{#mt-cc{display:none!important}}
 </style>
-<div class="b"><div class="t"><b data-th="เว็บไซต์นี้ใช้คุกกี้" data-en="This website uses cookies"></b><span data-th="เราใช้คุกกี้ของ Google Analytics เพื่อวิเคราะห์สถิติการเข้าชมและวัดผลการจองออนไลน์ โดยไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจของคุณ คุณเลือกได้ว่าจะยอมรับหรือไม่ และเปลี่ยนได้ทุกเมื่อที่ลิงก์ &quot;ตั้งค่าคุกกี้&quot; ท้ายหน้า" data-en="We use Google Analytics cookies to measure visits and online bookings. Your name, phone number and tests are never sent. You can accept or decline, and change your choice any time from &quot;Cookie settings&quot; at the bottom of the page."></span></div>
+<div class="b"><div class="t"><b data-th="เว็บไซต์นี้ใช้คุกกี้" data-en="This website uses cookies"></b><span data-th="${pixel ? 'เราใช้คุกกี้ของ Google Analytics และ Meta Pixel เพื่อวิเคราะห์การเข้าชม วัดผลการจองออนไลน์ และวัดผลโฆษณา โดยไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจของคุณ' : 'เราใช้คุกกี้ของ Google Analytics เพื่อวิเคราะห์สถิติการเข้าชมและวัดผลการจองออนไลน์ โดยไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจของคุณ'} คุณเลือกได้ว่าจะยอมรับหรือไม่ และเปลี่ยนได้ทุกเมื่อที่ลิงก์ &quot;ตั้งค่าคุกกี้&quot; ท้ายหน้า" data-en="${pixel ? 'We use Google Analytics and Meta Pixel cookies to analyse visits, measure online bookings and measure our ads, without sending your name, phone number or tests.' : 'We use Google Analytics cookies to analyse visits and measure online bookings, without sending your name, phone number or tests.'} You can accept or decline, and change your choice any time from &quot;Cookie settings&quot; at the bottom of the page."></span></div>
 <div class="a"><button type="button" class="n" data-v="denied" data-th="ไม่ยอมรับ" data-en="Decline"></button><button type="button" class="y" data-v="granted" data-th="ยอมรับ" data-en="Accept"></button></div></div>
 </div>
-<script>(function(){var K="mt_cookie_consent",el=document.getElementById("mt-cc");if(!el)return;
+<script>(function(){var K="mt_cookie_consent_v2",el=document.getElementById("mt-cc");if(!el)return;
 var l=null;try{l=localStorage.getItem("mt_lang")}catch(e){}l=l||new URLSearchParams(location.search).get("lang");l=l==="en"?"en":"th";
 el.querySelectorAll("[data-th]").forEach(function(n){n.innerHTML=n.getAttribute("data-"+l)});
 var get=function(){try{return localStorage.getItem(K)}catch(e){return null}};
 var show=function(f){el.hidden=false;if(f){var y=el.querySelector(".y");y&&y.focus({preventScroll:true})}};
 el.addEventListener("click",function(e){var v=e.target&&e.target.getAttribute&&e.target.getAttribute("data-v");if(!v)return;
 try{localStorage.setItem(K,v)}catch(x){}var g=v==="granted"?"granted":"denied";
-if(window.gtag)gtag("consent","update",{ad_storage:g,ad_user_data:g,ad_personalization:g,analytics_storage:g});el.hidden=true});
+if(window.gtag)gtag("consent","update",{ad_storage:g,ad_user_data:g,ad_personalization:g,analytics_storage:g});if(window.mtPixel){if(v==="granted")mtPixel.start();else mtPixel.revoke();}el.hidden=true});
 document.addEventListener("click",function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href="#cookie-settings"]');if(a){e.preventDefault();show(true)}});
 if(!get())show()})();</script>`;

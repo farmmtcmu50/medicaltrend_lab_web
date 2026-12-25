@@ -20,7 +20,7 @@ const post = <T>(path: string, data: unknown) =>
 
 export interface PricingSetting { pricing: HomePricing; isDefault: boolean; updatedAt: string | null; updatedBy: string | null }
 
-export interface AnalyticsSetting { ids: string[]; scope: TagScope; updatedAt: string | null; updatedBy: string | null }
+export interface AnalyticsSetting { ids: string[]; pixel: string | null; scope: TagScope; updatedAt: string | null; updatedBy: string | null }
 
 export interface StdSetting { config: StdConfig; isDefault: boolean; updatedAt: string | null; updatedBy: string | null }
 
@@ -68,7 +68,7 @@ export const api = {
   saveHomePricing: (pricing: HomePricing) => post<PricingSetting>('/settings/home-pricing', { pricing }),
   resetHomePricing: () => post<PricingSetting>('/settings/home-pricing', { reset: true }),
   analytics: () => call<AnalyticsSetting>('/settings/analytics'),
-  saveAnalytics: (ids: string, scope: TagScope) => post<AnalyticsSetting>('/settings/analytics', { ids, scope }),
+  saveAnalytics: (ids: string, scope: TagScope, pixel: string) => post<AnalyticsSetting>('/settings/analytics', { ids, scope, pixel }),
   std: () => call<StdSetting>('/std'),
   saveStd: (config: StdConfig) => post<StdSetting>('/std', { config }),
   resetStd: () => post<StdSetting>('/std', { reset: true }),

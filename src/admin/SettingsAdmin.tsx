@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { DEFAULT_HOME_PRICING, PRICING, travelFee, validateHomePricing, type HomePricing } from '../../shared/catalog';
 import { fetchHomePricing } from '../usePricing';
-import { MAX_TAG_IDS, parseTagIds, type TagScope } from '../../shared/analytics';
+import { MAX_TAG_IDS, parsePixelId, parseTagIds, type TagScope } from '../../shared/analytics';
 import { api, ApiError, type AnalyticsSetting, type PricingSetting } from './api';
 
 const fmt = (n: number) => '฿' + n.toLocaleString('en-US');
@@ -168,26 +168,31 @@ export default function SettingsAdmin({ toast }: { toast: (m: string) => void })
   );
 }
 
-/** Google Analytics / Ads tag IDs. The Worker writes the Google snippet into the customer pages (never /admin). */
+/** Google Analytics / Ads tag IDs and the Meta Pixel ID. The Worker writes the snippets into the customer pages (never /admin). */
 function AnalyticsCard({ toast }: { toast: (m: string) => void }) {
   const [setting, setSetting] = useState<AnalyticsSetting | null>(null);
   const [text, setText] = useState('');
+  const [pixel, setPixel] = useState('');
   const [scope, setScope] = useState<TagScope>('success');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
-  const apply = (s: AnalyticsSetting) => { setSetting(s); setText(s.ids.join(', ')); setScope(s.scope); };
+  const apply = (s: AnalyticsSetting) => { setSetting(s); setText(s.ids.join(', ')); setPixel(s.pixel ?? ''); setScope(s.scope); };
   useEffect(() => { api.analytics().then(apply).catch(e => setErr((e as ApiError).code || 'network')); }, []);
 
   if (!setting) return <div style={{ ...card, fontSize: 13, color: err ? '#A3242A' : '#7C93AD' }}>{err ? 'โหลดการตั้งค่า Google Analytics ไม่สำเร็จ (' + err + ')' : 'กำลังโหลด…'}</div>;
 
   const check = parseTagIds(text);
-  const dirty = !check.ok || check.ids.join(',') !== setting.ids.join(',') || scope !== setting.scope;
+  const px = parsePixelId(pixel);
+  const valid = check.ok && px.ok;
+  const dirty = !valid || check.ids.join(',') !== setting.ids.join(',') || px.id !== setting.pixel || scope !== setting.scope;
+  const any = check.ok && px.ok && (check.ids.length > 0 || !!px.id);
   const where = scope === 'all' ? 'ทุกหน้าของเว็บจอง (ยกเว้นหลังบ้าน)' : 'หน้า "การจองสำเร็จ" เท่านั้น';
   const save = async () => {
-    if (!check.ok || !dirty) return;
-    if (!confirm(check.ids.length ? 'บันทึก Google tag: ' + check.ids.join(', ') + '\nติดที่: ' + where + ' · มีผลทันที' : 'ลบ Google tag ออกจากทุกหน้า?')) return;
+    if (!check.ok || !px.ok || !dirty) return;
+    const what = [check.ids.length ? 'Google tag: ' + check.ids.join(', ') : '', px.id ? 'Meta Pixel: ' + px.id : ''].filter(Boolean).join('\n');
+    if (!confirm(any ? 'บันทึก\n' + what + '\nติดที่: ' + where + ' · มีผลทันที' : 'ลบ Google tag และ Meta Pixel ออกจากทุกหน้า?')) return;
     setBusy(true);
-    try { apply(await api.saveAnalytics(check.ids.join(','), scope)); toast(check.ids.length ? 'บันทึก Google tag แล้ว' : 'ลบ Google tag แล้ว'); }
+    try { apply(await api.saveAnalytics(check.ids.join(','), scope, px.id ?? '')); toast(any ? 'บันทึกแล้ว' : 'ลบแล้ว'); }
     catch (e) { toast('บันทึกไม่สำเร็จ (' + ((e as ApiError).code || 'network') + ')'); }
     finally { setBusy(false); }
   };
@@ -195,19 +200,25 @@ function AnalyticsCard({ toast }: { toast: (m: string) => void }) {
   return (
     <div style={card}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ fontSize: 15, fontWeight: 700 }}>Google Analytics</div>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>Google Analytics · Meta Pixel</div>
         <div style={{ fontSize: 11.5, color: '#7C93AD' }}>
           {setting.updatedAt ? 'แก้ไขล่าสุด ' + thDateTime(setting.updatedAt) + ' · ' + (setting.updatedBy || '') : 'ยังไม่ได้ตั้งค่า'}
         </div>
       </div>
       <div style={{ marginTop: 6, fontSize: 12.5, color: '#536C89', lineHeight: 1.6 }}>
         ระบบใส่ Google tag ให้เอง (ไม่ต้องวางสคริปต์) · หน้า <a href="/booking-success" target="_blank" rel="noopener" style={{ color: '#0B4F9E' }}>/booking-success</a> ที่ลูกค้าถูกพาไปหลังจองสำเร็จ
-        ส่ง event <code>generate_lead</code> (มูลค่าเป็นบาท, transaction_id = เลขที่การจอง) ครั้งเดียวต่อการจอง · ไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจไปที่ Google
+        ส่ง event <code>generate_lead</code> (มูลค่าเป็นบาท, transaction_id = เลขที่การจอง) ครั้งเดียวต่อการจอง (Meta Pixel ส่ง event <code>Lead</code> พร้อมมูลค่า) · กดปุ่ม LINE / Messenger ส่ง <code>Contact</code> · ไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจไปที่ Google หรือ Meta
+        · ทั้งสองระบบเริ่มเก็บข้อมูลหลังผู้เข้าชมกด "ยอมรับ" ที่แถบคุกกี้
       </div>
       <label style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#7C93AD', fontWeight: 600 }}>
         Tag ID (คั่นด้วยจุลภาค ได้สูงสุด {MAX_TAG_IDS} รหัส) เช่น G-XXXXXXXXXX, AW-123456789 หรือ GTM-XXXXXXX
         <input value={text} onChange={e => setText(e.target.value)} placeholder="G-XXXXXXXXXX" spellCheck={false}
           style={{ border: '1.5px solid ' + (check.ok ? '#DFE8F2' : '#E8A5A8'), borderRadius: 10, padding: '10px 12px', fontSize: 13.5, fontWeight: 600, color: '#0F2540', fontFamily: "'IBM Plex Sans', monospace" }} />
+      </label>
+      <label style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#7C93AD', fontWeight: 600 }}>
+        Meta Pixel ID (ตัวเลข จาก Meta Events Manager → Data sources) · เว้นว่าง = ไม่ใช้
+        <input value={pixel} onChange={e => setPixel(e.target.value.replace(/\s/g, ''))} placeholder="เช่น 1234567890123456" inputMode="numeric" spellCheck={false}
+          style={{ border: '1.5px solid ' + (px.ok ? '#DFE8F2' : '#E8A5A8'), borderRadius: 10, padding: '10px 12px', fontSize: 13.5, fontWeight: 600, color: '#0F2540', fontFamily: "'IBM Plex Sans', monospace" }} />
       </label>
       <div role="radiogroup" aria-label="หน้าที่ติด Google tag" style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
         {([['all', 'ทุกหน้าของเว็บจอง', 'หน้าหลัก, /std, หน้าพิมพ์ใบนัด และหน้าการจองสำเร็จ · เห็นจำนวนผู้เข้าชม แหล่งที่มา และอัตราการจองต่อผู้เข้าชม · ปุ่ม Test installation ของ GA4 ผ่าน'],
@@ -217,14 +228,15 @@ function AnalyticsCard({ toast }: { toast: (m: string) => void }) {
             <span><b style={{ color: '#0F2540' }}>{t}</b><br /><span style={{ fontSize: 12, color: '#7C93AD' }}>{d}</span></span>
           </label>
         ))}
-        <div style={{ fontSize: 12, color: '#7C93AD' }}>หลังบ้าน (/admin) ไม่มี Google tag ทุกกรณี</div>
+        <div style={{ fontSize: 12, color: '#7C93AD' }}>หลังบ้าน (/admin) ไม่มี Google tag และ Meta Pixel ทุกกรณี</div>
       </div>
       {!check.ok && <div role="alert" style={{ marginTop: 8, fontSize: 12.5, color: '#A3242A' }}>{check.error === 'too_many' ? 'ใส่ได้สูงสุด ' + MAX_TAG_IDS + ' รหัส' : 'รูปแบบรหัสไม่ถูกต้อง ต้องขึ้นต้นด้วย G-, GT-, AW-, DC- หรือ GTM-'}</div>}
+      {!px.ok && <div role="alert" style={{ marginTop: 8, fontSize: 12.5, color: '#A3242A' }}>Meta Pixel ID ต้องเป็นตัวเลข 10–20 หลัก</div>}
       <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-        {dirty && <button onClick={() => setText(setting.ids.join(', '))} disabled={busy} style={{ border: 0, background: 'transparent', color: '#7C93AD', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>ยกเลิกการแก้ไข</button>}
-        <button onClick={save} disabled={!check.ok || !dirty || busy}
-          style={{ border: 0, background: check.ok && dirty && !busy ? '#1466C7' : '#B9CDE3', color: '#fff', fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 999, cursor: check.ok && dirty && !busy ? 'pointer' : 'default' }}>
-          {busy ? 'กำลังบันทึก…' : 'บันทึก Google tag'}
+        {dirty && <button onClick={() => apply(setting)} disabled={busy} style={{ border: 0, background: 'transparent', color: '#7C93AD', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>ยกเลิกการแก้ไข</button>}
+        <button onClick={save} disabled={!valid || !dirty || busy}
+          style={{ border: 0, background: valid && dirty && !busy ? '#1466C7' : '#B9CDE3', color: '#fff', fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 999, cursor: valid && dirty && !busy ? 'pointer' : 'default' }}>
+          {busy ? 'กำลังบันทึก…' : 'บันทึก'}
         </button>
       </div>
     </div>
