@@ -27,7 +27,10 @@ function bkkDate(days = 0) {
   return new Date(Date.now() + 7 * 3600_000 + days * 86400_000).toISOString().slice(0, 10);
 }
 
+/** ?lang=en / ?lang=th in the link wins (and is remembered), else the language chosen last time, else Thai. */
 function initialLang(): Lang {
+  const q = new URLSearchParams(location.search).get('lang');
+  if (q === 'en' || q === 'th') { try { localStorage.setItem('mt_lang', q); } catch { /* storage blocked */ } return q; }
   try { const l = localStorage.getItem('mt_lang'); if (l === 'en' || l === 'th') return l; } catch { /* storage blocked */ }
   return 'th';
 }

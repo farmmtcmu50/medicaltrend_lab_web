@@ -9,7 +9,7 @@ type Lang = 'th' | 'en';
 
 function initialLang(): Lang {
   const q = new URLSearchParams(location.search).get('lang');
-  if (q === 'en' || q === 'th') return q;
+  if (q === 'en' || q === 'th') { try { localStorage.setItem('mt_lang', q); } catch { /* storage blocked */ } return q; }
   try { const l = localStorage.getItem('mt_lang'); if (l === 'en' || l === 'th') return l; } catch { /* storage blocked */ }
   return 'th';
 }

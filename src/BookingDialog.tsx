@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react';
 import type { BranchId, PatientType, PersonSelection } from '../shared/catalog';
 import type { Dict, Lang } from './i18n';
+import { normalizePhone } from '../shared/phone';
 import { successUrl } from './success/url';
 import * as ui from './ui';
 
@@ -59,8 +60,7 @@ export function BookingDialog({ t, draft, ctaLabel, onClose, onDone, onRepriced 
   const validate = () => {
     const e: Record<string, string> = {};
     if (name.trim().length < 2) e.name = t.errName;
-    const digits = phone.replace(/[^\d+]/g, '');
-    if (!/^(\+66|0)\d{8,9}$/.test(digits)) e.phone = t.errPhone;
+    if (!normalizePhone(phone)) e.phone = t.errPhone;
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.email = t.errEmail;
     if (!consent) e.consent = t.errPdpa;
     setErrors(e);
@@ -151,7 +151,7 @@ export function BookingDialog({ t, draft, ctaLabel, onClose, onDone, onRepriced 
               <input ref={firstField} id="bk-name" className="f-input" value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={120} style={inputStyle(!!errors.name)} />
             </Field>
             <Field id="bk-phone" label={t.cPhone} error={errors.phone}>
-              <input id="bk-phone" className="f-input" type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" placeholder="08x xxx xxxx" maxLength={20} style={inputStyle(!!errors.phone)} />
+              <input id="bk-phone" className="f-input" type="tel" inputMode="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="tel" placeholder={t.phonePh} maxLength={24} style={inputStyle(!!errors.phone)} />
             </Field>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(200px, 100%), 1fr))', gap: 12 }}>
               <Field id="bk-line" label={t.cLine} hint={t.optional}>

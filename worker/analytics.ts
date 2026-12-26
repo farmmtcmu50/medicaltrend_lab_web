@@ -129,7 +129,7 @@ export async function taggedPage(req: Request, env: Env & { ASSETS: Fetcher }): 
 }
 
 /**
- * Cookie banner (Thai / English from the site's language setting, else ?lang). Shown until the visitor chooses;
+ * Cookie banner (Thai / English from ?lang in the link, else the site's language setting). Shown until the visitor chooses;
  * "accept" and "decline" are equally prominent. Any <a href="#cookie-settings"> reopens it.
  */
 const cookieBanner = (pixel: boolean) => `<div id="mt-cc" role="dialog" aria-live="polite" aria-label="Cookies" hidden>
@@ -149,7 +149,7 @@ const cookieBanner = (pixel: boolean) => `<div id="mt-cc" role="dialog" aria-liv
 <div class="a"><button type="button" class="n" data-v="denied" data-th="ไม่ยอมรับ" data-en="Decline"></button><button type="button" class="y" data-v="granted" data-th="ยอมรับ" data-en="Accept"></button></div></div>
 </div>
 <script>(function(){var K="mt_cookie_consent_v2",el=document.getElementById("mt-cc");if(!el)return;
-var l=null;try{l=localStorage.getItem("mt_lang")}catch(e){}l=l||new URLSearchParams(location.search).get("lang");l=l==="en"?"en":"th";
+var l=new URLSearchParams(location.search).get("lang");if(l!=="en"&&l!=="th"){l=null;try{l=localStorage.getItem("mt_lang")}catch(e){}}l=l==="en"?"en":"th";
 el.querySelectorAll("[data-th]").forEach(function(n){n.innerHTML=n.getAttribute("data-"+l)});
 var get=function(){try{return localStorage.getItem(K)}catch(e){return null}};
 var show=function(f){el.hidden=false;if(f){var y=el.querySelector(".y");y&&y.focus({preventScroll:true})}};

@@ -10,6 +10,7 @@ import { useHomePricing } from '../usePricing';
 import { BRANCH_INFO } from '../../shared/branches';
 import { detectRef } from '../ref';
 import { successUrl } from '../success/url';
+import { normalizePhone } from '../../shared/phone';
 import { DEFAULT_STD_CONFIG, stdLandingPrices, stdOf } from '../../shared/stdConfig';
 import ChatButtons from '../chat/ChatButtons';
 import { useHomeLocation } from '../useHomeLocation';
@@ -27,7 +28,7 @@ const ymdUTC = (d: Date) => d.toISOString().slice(0, 10);
 
 function initialLang(): StdLang {
   const q = new URLSearchParams(location.search).get('lang');
-  if (q === 'en' || q === 'th') return q;
+  if (q === 'en' || q === 'th') { try { localStorage.setItem('mt_lang', q); } catch { /* storage blocked */ } return q; }
   try { const l = localStorage.getItem('mt_lang'); if (l === 'en' || l === 'th') return l; } catch { /* storage blocked */ }
   return 'th';
 }
@@ -197,7 +198,7 @@ export default function StdApp() {
     const e: Errs = {};
     if (!f.name.trim()) e.name = c.eName;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim())) e.email = c.eEmail;
-    if (!/^0\d{8,9}$/.test(f.phone.replace(/[\s-]/g, ''))) e.phone = c.ePhone;
+    if (!normalizePhone(f.phone)) e.phone = c.ePhone;
     if (!homeMode && f.branch === '') e.branch = c.eBranch;
     if (homeMode && loc.address.trim().length < 5) e.address = L('กรุณากรอกที่อยู่ หรือวางลิงก์ Google Maps / กดปักหมุด', 'Please enter your address, paste a Google Maps link or pin your location');
     if (homeMode && loc.outOfArea) e.address = L('ตำแหน่งนี้อยู่นอกพื้นที่ให้บริการเจาะเลือดถึงบ้าน (เกิน ' + maxKm(hp) + ' กม.) กรุณาโทร 095-247-2631', 'This location is outside our home-collection area. Please call 095-247-2631');
@@ -217,7 +218,7 @@ export default function StdApp() {
       const res = await fetch('/api/std/bookings', {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          name: f.name.trim(), email: f.email.trim(), phone: f.phone.replace(/[\s-]/g, ''),
+          name: f.name.trim(), email: f.email.trim(), phone: normalizePhone(f.phone) ?? f.phone.trim(),
           ...(homeMode
             ? { mode: 'home', address: loc.address.trim(), lat: loc.coords?.lat ?? null, lng: loc.coords?.lng ?? null, mapUrl: loc.mapLink?.url ?? null, distanceKm: loc.distance }
             : { mode: 'lab', branch: STD_BRANCHES[+f.branch] }),
@@ -438,7 +439,7 @@ export default function StdApp() {
                     </div>
                     <div className="s-field">
                       <label htmlFor="bk-phone" className="s-label">{c.phone}</label>
-                      <input id="bk-phone" className="s-input" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={f.phone} onChange={e => set('phone', e.target.value)} style={inputBorder('phone')} />
+                      <input id="bk-phone" className="s-input" type="tel" inputMode="tel" autoComplete="tel" maxLength={24} placeholder={lang === 'th' ? '08x xxx xxxx หรือ +44 …' : '08x xxx xxxx or +44 …'} value={f.phone} onChange={e => set('phone', e.target.value)} style={inputBorder('phone')} />
                       <Err k="phone" />
                     </div>
                     <div className="s-field" style={{ gap: 8 }}>

@@ -19,6 +19,7 @@ import {
 } from '../shared/catalog';
 import { isMapUrl } from '../shared/maps';
 import { cleanRef } from '../shared/ref';
+import { normalizePhone } from '../shared/phone';
 
 import { authenticateAdmin, type AccessEnv } from './access';
 import { handleAdmin } from './admin';
@@ -276,10 +277,10 @@ function validate(p: BookingPayload, upload: File | null, areaKm: number) {
 
   const c = p.contact || ({} as BookingPayload['contact']);
   const name = str(c.name, 120);
-  const phone = str(c.phone, 30).replace(/[^\d+]/g, '');
+  const phone = normalizePhone(str(c.phone, 30)) ?? '';
   const email = str(c.email, 160);
   need(name.length >= 2, 'contact.name');
-  need(/^(\+66|0)\d{8,9}$/.test(phone), 'contact.phone');
+  need(!!phone, 'contact.phone');
   need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'contact.email');
   need(p.pdpaConsent === true, 'pdpaConsent');
 
