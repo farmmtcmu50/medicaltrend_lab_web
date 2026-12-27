@@ -1,10 +1,12 @@
 // Booking Console → Settings: home-collection fee rules (distance tiers, people covered, extra-person fee)
-// and the Google tag IDs for the customer pages.
+// the Google tag / Meta Pixel IDs for the customer pages, and what the Google Ads landing page (/checkup) hides.
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { DEFAULT_HOME_PRICING, PRICING, travelFee, validateHomePricing, type HomePricing } from '../../shared/catalog';
 import { fetchHomePricing } from '../usePricing';
 import { MAX_TAG_IDS, parsePixelId, parseTagIds, type TagScope } from '../../shared/analytics';
-import { api, ApiError, type AnalyticsSetting, type PricingSetting } from './api';
+import { api, ApiError, type AdsSetting, type AnalyticsSetting, type PricingSetting } from './api';
+import { cleanAdsFilter, filterCatalogForAds, type AdsFilter } from '../../shared/adsFilter';
+import type { Catalog } from '../../shared/catalog';
 
 const fmt = (n: number) => '฿' + n.toLocaleString('en-US');
 const thDateTime = (iso: string) => new Date(iso).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Bangkok' });
@@ -160,6 +162,8 @@ export default function SettingsAdmin({ toast }: { toast: (m: string) => void })
 
       <AnalyticsCard toast={toast} />
 
+      <AdsCard toast={toast} />
+
       <div style={{ fontSize: 12, color: '#7C93AD', lineHeight: 1.7, padding: '0 4px' }}>
         • อัตราใหม่มีผลกับการจองใหม่ทันที (หน้าเว็บที่ลูกค้าเปิดค้างไว้จะอัปเดตภายใน 1 นาที และระบบตรวจยอดซ้ำตอนกดจอง)<br />
         • การจองที่มีอยู่แล้วยังคงค่าบริการเดิม · จะคิดตามอัตราใหม่เฉพาะเมื่อเจ้าหน้าที่แก้หมุดตำแหน่ง หรือเปลี่ยนจำนวนผู้รับบริการ
@@ -238,6 +242,98 @@ function AnalyticsCard({ toast }: { toast: (m: string) => void }) {
           style={{ border: 0, background: valid && dirty && !busy ? '#1466C7' : '#B9CDE3', color: '#fff', fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 999, cursor: valid && dirty && !busy ? 'pointer' : 'default' }}>
           {busy ? 'กำลังบันทึก…' : 'บันทึก'}
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** What the Google Ads landing page (/checkup) leaves out, with a live list of the items it hides. */
+function AdsCard({ toast }: { toast: (m: string) => void }) {
+  const [setting, setSetting] = useState<AdsSetting | null>(null);
+  const [form, setForm] = useState({ codes: '', categories: '', keywords: '' });
+  const [cat, setCat] = useState<Catalog | null>(null);
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [showList, setShowList] = useState(false);
+  const toForm = (f: AdsFilter) => ({ codes: f.codes.join('\n'), categories: f.categories.join('\n'), keywords: f.keywords.join('\n') });
+  const apply = (s: AdsSetting) => { setSetting(s); setForm(toForm(s.filter)); };
+  useEffect(() => {
+    api.ads().then(apply).catch(e => setErr((e as ApiError).code || 'network'));
+    api.catalog().then(setCat).catch(() => setCat(null));
+  }, []);
+
+  if (!setting) return <div style={{ ...card, fontSize: 13, color: err ? '#A3242A' : '#7C93AD' }}>{err ? 'โหลดการตั้งค่าหน้าโฆษณาไม่สำเร็จ (' + err + ')' : 'กำลังโหลด…'}</div>;
+
+  const draft = cleanAdsFilter(form);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(setting.filter);
+  // Preview: everything the full catalog has that /checkup will not show.
+  const hidden = (() => {
+    if (!cat) return null;
+    const kept = filterCatalogForAds(cat, draft);
+    const keep = (xs: string[]) => new Set(xs);
+    const t = keep(kept.tests.map(x => x.n)), p = keep(kept.packages.map(x => x.name)), pop = keep(kept.popular.map(x => x.name));
+    return {
+      tests: cat.tests.filter(x => !t.has(x.n)).map(x => (x.id ? x.id + ' ' : '') + x.n),
+      packages: cat.packages.filter(x => !p.has(x.name)).map(x => (x.id ? x.id + ' ' : '') + x.name),
+      popular: cat.popular.filter(x => !pop.has(x.name)).map(x => x.name),
+    };
+  })();
+  const save = async () => {
+    if (!dirty) return;
+    setBusy(true);
+    try { apply(await api.saveAds(draft)); toast('บันทึกการตั้งค่าหน้าโฆษณาแล้ว'); }
+    catch (e) { toast('บันทึกไม่สำเร็จ (' + ((e as ApiError).code || 'network') + ')'); }
+    finally { setBusy(false); }
+  };
+  const reset = async () => {
+    if (!confirm('คืนค่ารายการที่ซ่อนเป็นค่าเริ่มต้น?')) return;
+    setBusy(true);
+    try { apply(await api.resetAds()); toast('คืนค่าเริ่มต้นแล้ว'); }
+    catch (e) { toast('บันทึกไม่สำเร็จ (' + ((e as ApiError).code || 'network') + ')'); }
+    finally { setBusy(false); }
+  };
+  const area = (k: keyof typeof form, label: string, rows: number, ph: string) => (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#7C93AD', fontWeight: 600 }}>{label}
+      <textarea value={form[k]} rows={rows} placeholder={ph} onChange={e => setForm({ ...form, [k]: e.target.value })} spellCheck={false}
+        style={{ border: '1.5px solid #DFE8F2', borderRadius: 10, padding: '9px 11px', fontSize: 13, color: '#0F2540', fontFamily: 'inherit', resize: 'vertical' }} />
+    </label>
+  );
+
+  return (
+    <div style={card}>
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>หน้าปลายทาง Google Ads · <a href="/checkup" target="_blank" rel="noopener" style={{ color: '#0B4F9E' }}>/checkup</a></div>
+        <div style={{ fontSize: 11.5, color: '#7C93AD' }}>{setting.isDefault ? 'ใช้ค่าเริ่มต้นของระบบ' : 'แก้ไขล่าสุด ' + thDateTime(setting.updatedAt!) + ' · ' + (setting.updatedBy || '')}</div>
+      </div>
+      <div style={{ marginTop: 6, fontSize: 12.5, color: '#536C89', lineHeight: 1.6 }}>
+        ใช้ https://lab.medicaltrend.stream/checkup เป็น Final URL ของโฆษณา · หน้าเดียวกับหน้าแรก แต่ไม่มีส่วน HIV / STD ไม่มีลิงก์ไปหน้า /std
+        และซ่อนรายการตรวจ แพ็กเกจ และการ์ด Popular ที่ตรงกับเงื่อนไขด้านล่าง · ไม่แสดงใน Google Search (noindex) · หน้าแรกเดิมไม่เปลี่ยน
+      </div>
+      <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+        {area('codes', 'รหัส Master Price List (บรรทัดละ 1 รหัส)', 6, 'PAC-07')}
+        {area('categories', 'ซ่อนทั้งหมวดในชีต (ถ้ามี)', 6, 'เช่น Infectious')}
+        {area('keywords', 'คำในชื่อ/คำอธิบาย (บรรทัดละ 1 คำ)', 6, 'HIV')}
+      </div>
+      <div style={{ marginTop: 12, fontSize: 12.5, color: '#536C89' }}>
+        {hidden ? <>จะซ่อน: รายการเดี่ยว <b>{hidden.tests.length}</b> · แพ็กเกจ <b>{hidden.packages.length}</b> · การ์ด Popular <b>{hidden.popular.length}</b> · ส่วน HIV / STD ทั้งส่วน{' '}
+          <button onClick={() => setShowList(!showList)} style={{ border: 0, background: 'transparent', color: '#0B4F9E', textDecoration: 'underline', cursor: 'pointer', fontSize: 12.5 }}>{showList ? 'ซ่อนรายชื่อ' : 'ดูรายชื่อ'}</button></> : 'กำลังโหลดรายการตรวจ…'}
+      </div>
+      {hidden && showList && (
+        <div style={{ marginTop: 8, maxHeight: 260, overflowY: 'auto', fontSize: 12, lineHeight: 1.7, color: '#3D5674', background: '#F7FAFD', borderRadius: 10, padding: '10px 12px' }}>
+          {([['การ์ด Popular', hidden.popular], ['แพ็กเกจ', hidden.packages], ['รายการเดี่ยว', hidden.tests]] as const).map(([h, xs]) => (
+            <div key={h} style={{ marginBottom: 6 }}><b>{h}</b>: {xs.length ? xs.join(' · ') : '—'}</div>
+          ))}
+        </div>
+      )}
+      <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <span>{!setting.isDefault && <button onClick={reset} disabled={busy} style={{ ...outlineBtn, color: '#536C89', borderColor: '#DFE8F2' }}>คืนค่าเริ่มต้น</button>}</span>
+        <span style={{ display: 'flex', gap: 8 }}>
+          {dirty && <button onClick={() => setForm(toForm(setting.filter))} disabled={busy} style={{ border: 0, background: 'transparent', color: '#7C93AD', fontSize: 12, textDecoration: 'underline', cursor: 'pointer' }}>ยกเลิกการแก้ไข</button>}
+          <button onClick={save} disabled={!dirty || busy}
+            style={{ border: 0, background: dirty && !busy ? '#1466C7' : '#B9CDE3', color: '#fff', fontSize: 13, fontWeight: 700, padding: '10px 20px', borderRadius: 999, cursor: dirty && !busy ? 'pointer' : 'default' }}>
+            {busy ? 'กำลังบันทึก…' : 'บันทึก'}
+          </button>
+        </span>
       </div>
     </div>
   );

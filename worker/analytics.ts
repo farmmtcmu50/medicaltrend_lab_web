@@ -93,13 +93,13 @@ if(document.readyState==="complete")start();else window.addEventListener("load",
 }
 
 /**
- * Pages that may carry the Meta Pixel: the home page, /corporate and /booking-success. Never /std or /slip
+ * Pages that may carry the Meta Pixel: the home page (and its Google Ads copy /checkup), /corporate and /booking-success. Never /std or /slip
  * (health and appointment details), never a success page reached from an STD booking (src=std), and never a
  * page opened from /std or /slip (the Pixel would send that page as the referrer).
  */
 function pixelAllowed(req: Request): boolean {
   const url = new URL(req.url);
-  if (!['/', '/index.html', '/corporate', '/booking-success'].includes(url.pathname)) return false;
+  if (!['/', '/index.html', '/checkup', '/corporate', '/booking-success'].includes(url.pathname)) return false;
   if (url.pathname === '/booking-success' && url.searchParams.get('src') === 'std') return false;
   const ref = req.headers.get('referer') || '';
   return !(ref.startsWith(url.origin + '/std') || ref.startsWith(url.origin + '/slip'));
@@ -120,7 +120,8 @@ export async function taggedPage(req: Request, env: Env & { ASSETS: Fetcher }): 
   const res = new Response(page.body, page);
   res.headers.delete('etag');
   res.headers.set('cache-control', 'no-cache');
-  if (success) res.headers.set('x-robots-tag', 'noindex');
+  // /checkup is the home page for Google Ads: kept out of search results so it does not compete with /.
+  if (success || path === '/checkup') res.headers.set('x-robots-tag', 'noindex');
   if (!tag || !(page.headers.get('content-type') || '').includes('text/html')) return res;
   return new HTMLRewriter()
     .on('head', { element: el => { el.prepend(headSnippet(ids, pixel), { html: true }); } })

@@ -8,7 +8,7 @@
 //   GET  /api/distance?lat=&lng=  nearest branch + road distance for the home-collection fee (worker/geo.ts)
 //   POST /api/std/bookings  booking from the STD testing page (/std), see worker/std.ts
 //   cron (daily 11:00 UTC = 18:00 Bangkok): email reminders for tomorrow's visits (worker/mail.ts)
-//   GET  /, /std, /slip, /booking-success, /corporate  customer pages with the Google tag set in Settings (worker/analytics.ts)
+//   GET  /, /checkup, /std, /slip, /booking-success, /corporate  customer pages (/checkup = Google Ads landing page) with the Google tag set in Settings (worker/analytics.ts)
 //   POST /api/line/webhook  LINE OA events; new bookings are pushed to the staff LINE group (see worker/line.ts)
 //   /admin, /api/admin/* back office, behind Cloudflare Access (see worker/access.ts, worker/admin.ts)
 // Every other path is served straight from static assets (see wrangler.jsonc).
@@ -34,6 +34,8 @@ import { slipResponse } from './slip';
 import { isTaggedPage, taggedPage } from './analytics';
 import { createStdBooking } from './std';
 import { CATALOG_KEY, loadStdConfig } from './stdAdmin';
+import { loadAdsSetting } from './adsFilter';
+import { filterCatalogForAds } from '../shared/adsFilter';
 import { addDays, bangkokToday, bookingRef, json } from './util';
 
 export interface Env extends AccessEnv, LineEnv, MailEnv {
@@ -52,7 +54,7 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     try {
-      if (url.pathname === '/api/catalog' && req.method === 'GET') return await catalogResponse(env, ctx);
+      if (url.pathname === '/api/catalog' && req.method === 'GET') return await catalogResponse(env, ctx, url.searchParams.get('ads') === '1');
       if (url.pathname === '/api/pricing' && req.method === 'GET') return await pricingResponse(env);
       if (url.pathname === '/api/bookings' && req.method === 'POST') return await createBooking(req, env, ctx);
       if (url.pathname === '/api/maps/resolve' && req.method === 'POST') return await resolveMapLink(req);
@@ -137,8 +139,9 @@ async function loadCatalog(env: Env, ctx: ExecutionContext): Promise<Catalog> {
   return cat;
 }
 
-async function catalogResponse(env: Env, ctx: ExecutionContext) {
-  const cat = await loadCatalog(env, ctx);
+async function catalogResponse(env: Env, ctx: ExecutionContext, ads: boolean) {
+  // ?ads=1: the Google Ads landing page (/checkup) gets the catalog without the items its filter hides.
+  const cat = ads ? filterCatalogForAds(await loadCatalog(env, ctx), (await loadAdsSetting(env)).filter) : await loadCatalog(env, ctx);
   return json(cat, 200, { 'cache-control': `public, max-age=${CATALOG_TTL_S}` });
 }
 

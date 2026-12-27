@@ -6,6 +6,7 @@ import {
 import { bookingHours } from '../shared/std';
 import { STD_PATHOGENS, TIER_CAPS, tierPrice } from '../shared/std';
 import { stdItemName, stdOf } from '../shared/stdConfig';
+import { DEFAULT_ADS_FILTER, filterCatalogForAds } from '../shared/adsFilter';
 import { detectRef } from './ref';
 import { useHomePricing } from './usePricing';
 import type { DistanceResult } from '../shared/geo';
@@ -41,6 +42,8 @@ const enWait = (v: string) => !v ? '—' : v.replace(/Hours?/i, 'hr').replace(/D
 const ALL = 'ทั้งหมด';
 /** Quick-filter chip that gathers the HIV/STD single tests scattered across sheet categories. */
 const STD_CAT = 'HIV/STD';
+/** /checkup: the same page for Google Ads, without the HIV / STD section, links and filtered items (shared/adsFilter.ts). */
+const ADS = location.pathname.replace(/\/+$/, '') === '/checkup';
 const STD_TEST = /hiv|syphilis|\brpr\b|vdrl|anti-?tp\b|\bhbs|hcv|hsv|\bhpv|\bsti\b|chlamyd|gonor|trichom|เพศสัมพันธ์|ซิฟิลิส|เริม/i;
 const STD_WORD = /\bstds?\b|\bstis?\b|เพศสัมพันธ์/i;
 const isStdTest = (x: { n: string; th: string }) => STD_TEST.test(x.n + ' ' + x.th);
@@ -50,7 +53,7 @@ const STD_QUERY = /hiv|\bstds?\b|\bsti\b|syph|ซิฟิลิส|หนอง
 
 export default function App() {
   const [lang, setLangState] = useState<Lang>(initialLang);
-  const [ref] = useState(() => detectRef('mt_ref'));
+  const [ref] = useState(() => { const r = detectRef('mt_ref'); return ADS && r === 'direct' ? 'google-ads' : r; });
   const [mode, setMode] = useState<'lab' | 'home'>(() => new URLSearchParams(location.search).get('mode') === 'home' ? 'home' : 'lab');
   const [patient, setPatient] = useState<PatientType>('general');
   const [address, setAddress] = useState('');
@@ -71,7 +74,7 @@ export default function App() {
   const [testQuery, setTestQuery] = useState('');
   const [testCat, setTestCat] = useState(ALL);
   const [showAllTests, setShowAllTests] = useState(false);
-  const [catalog, setCatalog] = useState<Catalog>(snapshotCatalog);
+  const [catalog, setCatalog] = useState<Catalog>(() => (ADS ? filterCatalogForAds(snapshotCatalog(), DEFAULT_ADS_FILTER) : snapshotCatalog()));
   const [syncState, setSyncState] = useState<'loading' | 'live' | 'offline'>('loading');
   const [persons, setPersons] = useState<Person[]>([emptyPerson()]);
   const [active, setActive] = useState(0);
@@ -96,7 +99,7 @@ export default function App() {
 
   const loadCatalog = useCallback(async () => {
     try {
-      const res = await fetch('/api/catalog');
+      const res = await fetch(ADS ? '/api/catalog?ads=1' : '/api/catalog');
       if (!res.ok) throw new Error(String(res.status));
       const cat: Catalog = await res.json();
       setCatalog(cat);
@@ -190,7 +193,7 @@ export default function App() {
   };
 
   // ---- tests table
-  const cats = useMemo(() => [ALL, STD_CAT].concat(catalog.tests.map(x => x.c).filter((c, i, a) => a.indexOf(c) === i)), [catalog]);
+  const cats = useMemo(() => (ADS ? [ALL] : [ALL, STD_CAT]).concat(catalog.tests.map(x => x.c).filter((c, i, a) => a.indexOf(c) === i)), [catalog]);
   const q = testQuery.trim().toLowerCase();
   const stdWord = STD_WORD.test(q);
   const filtered = catalog.tests.filter(x =>
@@ -437,7 +440,7 @@ export default function App() {
             <a href="#pricing" className="h-nav" style={{ color: '#3D5674' }}>{t.navPricing}</a>
             <a href="#how" className="h-nav" style={{ color: '#3D5674' }}>{t.navHow}</a>
             <a href="#branches" className="h-nav" style={{ color: '#3D5674' }}>{t.navBranches}</a>
-            <a href="/std?ref=main-nav" className="h-nav" style={{ color: '#3D5674' }}>{t.navStd}</a>
+            {!ADS && <a href="/std?ref=main-nav" className="h-nav" style={{ color: '#3D5674' }}>{t.navStd}</a>}
             <a href="/slip" className="h-nav" style={{ color: '#3D5674' }}>{t.navSlip}</a>
           </nav>
           <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -689,7 +692,7 @@ export default function App() {
       </section>}
 
       {/* ---------------------------------------------------------------- STEP 2 · HIV / STD (was the /std page) */}
-      <section id="std" className="wrap" style={{ ...ui.wrap, padding: '64px 24px 0' }}>
+      {!ADS && <section id="std" className="wrap" style={{ ...ui.wrap, padding: '64px 24px 0' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
           <span style={ui.stepBadge}>STEP 2</span>
           <span style={ui.eyebrow}>HIV / STD testing</span>
@@ -741,7 +744,7 @@ export default function App() {
             </div>
           </div>
         </div>
-      </section>
+      </section>}
 
       {/* ---------------------------------------------------------------- STEP 3 packages + STEP 4 tests */}
       <section id="pricing" className="wrap" style={{ ...ui.wrap, padding: '76px 24px 88px' }}>
@@ -867,7 +870,7 @@ export default function App() {
             <span style={{ fontSize: 12.5, color: '#8FA6C0', fontWeight: 500 }}>{filtered.length + L(' รายการ', ' tests')}</span>
           </div>
 
-          {STD_QUERY.test(testQuery.trim()) && (
+          {!ADS && STD_QUERY.test(testQuery.trim()) && (
             <a href="/std?ref=main-search#packages" className="h-pale" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap', marginBottom: 14, padding: '14px 18px', borderRadius: 14, border: '1.5px solid #CFE0F1', background: '#F1F7FF', color: '#0F2540', textDecoration: 'none', animation: 'riseIn .25s ease both' }}>
               <span style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
                 <span style={{ fontSize: 14, fontWeight: 700 }}>{t.stdSearchT}</span>
@@ -1065,7 +1068,7 @@ export default function App() {
             </div>
             <p style={{ margin: 0, fontSize: 13, lineHeight: 1.65, maxWidth: 280 }}>{t.footAbout}</p>
           </div>
-          <FooterCol title={t.footServices} links={[['#branches', t.fs1], ['#pricing', t.fs2], ['/std?ref=main-footer', t.fsStd], ['/corporate?ref=main-footer', t.fsCorp], ['/slip', t.navSlip], ['#pricing', t.fs3], ['#pricing', t.fs4]]} />
+          <FooterCol title={t.footServices} links={[['#branches', t.fs1], ['#pricing', t.fs2], ...(ADS ? [] : [['/std?ref=main-footer', t.fsStd] as [string, string]]), ['/corporate?ref=main-footer', t.fsCorp], ['/slip', t.navSlip], ['#pricing', t.fs3], ['#pricing', t.fs4]]} />
           <FooterCol title={t.footHelp} links={[['#how', t.navHow], ['#features', t.faq], ['#features', t.pdpa], ['#cookie-settings', t.cookies]]} />
           <div>
             <div style={{ color: '#fff', fontSize: 13.5, fontWeight: 600, marginBottom: 12 }}>{t.contact}</div>
