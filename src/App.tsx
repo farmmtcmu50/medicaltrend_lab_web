@@ -300,7 +300,8 @@ export default function App() {
     setPersons([emptyPerson()]); setActive(0); setFile(null); setAddress(''); setCoords(null); setMapLink(null);
   };
 
-  const branchesView = branchList(L);
+  // /checkup: no "Nursing & Midwifery" (Phayao) for Google Ads; the home page keeps it.
+  const branchesView = branchList(L).map(b => (ADS && b.id === 'phayao' ? { ...b, landmark: L('เทคนิคการแพทย์', 'Medical Technology') } : b));
   const panelTitle = isHome ? L('นัดทีมเจาะเลือดถึงบ้าน', 'Book a home collection team') : L('นัดเข้ารับบริการที่สาขา', 'Book a branch visit');
   const ctaLabel = isHome ? L('จองบริการถึงบ้าน', 'Book home service') : L('จองคิวที่แล็บ', 'Book lab queue');
   const channelSummary = isHome

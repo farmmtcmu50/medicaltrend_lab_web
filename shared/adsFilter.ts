@@ -18,8 +18,11 @@ export const DEFAULT_ADS_FILTER: AdsFilter = {
   keywords: [
     'HIV', 'STD', 'STDs', 'STI', 'STIs', 'Syphilis', 'VDRL', 'RPR', 'TPHA', 'Anti-TP', 'Treponema', 'HPV', 'Chlamydia', 'Gonorrhea',
     'Gonorrhoeae', 'Trichomonas', 'Herpes', 'HSV', 'AMH', 'Anti-Mullerian', 'Anti-Mullerain', 'FSH', 'LH', 'Estradiol', 'Progesterone',
-    'Prolactin', 'SHBG', 'hCG', 'beta-hCG', 'Pregnancy', 'Semen', 'Sperm', 'Fertility', 'Birth control', 'Contraception', 'Marriage',
-    'เพศสัมพันธ์', 'ซิฟิลิส', 'หนองใน', 'เริม', 'เอชไอวี', 'เอชพีวี', 'ตั้งครรภ์', 'อสุจิ', 'มีบุตร', 'เจริญพันธุ์', 'คุมกำเนิด', 'แต่งงาน', 'ฮอร์โมนเพศ',
+    'Prolactin', 'SHBG', 'hCG', 'beta-hCG', 'Pregnancy', 'Pregnant', 'Prenatal', 'Antenatal', 'NIPT', 'Semen', 'Sperm', 'Fertility',
+    'Infertility', 'Birth control', 'Contraception', 'Contraceptive', 'Marriage', 'Testosterone', 'Dihydrotestosterone', 'DHT', 'DHEA',
+    'DHEA-S', 'DHEAS', 'Androstenedione', 'Estriol', 'Estrogen', 'Oestrogen', '17-OHP', 'Sex hormone', 'Midwifery', 'Obstetric',
+    'เพศสัมพันธ์', 'ซิฟิลิส', 'หนองใน', 'เริม', 'เอชไอวี', 'เอชพีวี', 'ตั้งครรภ์', 'ครรภ์', 'ทารก', 'อสุจิ', 'มีบุตร', 'เจริญพันธุ์', 'สืบพันธุ์',
+    'คุมกำเนิด', 'แต่งงาน', 'ฮอร์โมนเพศ', 'เทสโทสเตอโรน', 'เทสโทสเทอโรน', 'เอสโตรเจน', 'ผดุงครรภ์',
   ],
 };
 
