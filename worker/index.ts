@@ -2,6 +2,7 @@
 //   GET  /api/catalog   retail price list (Google Sheet -> edge cache -> D1 copy -> bundled snapshot)
 //   POST /api/slip      customer appointment slip by booking ref + phone (worker/slip.ts)
 //   GET  /api/pricing   home-collection fee rules set in the Booking Console (worker/pricing.ts)
+//   GET  /api/closures  company holidays / closures set in the Booking Console (worker/closures.ts)
 //   POST /api/bookings  multipart booking + optional doctor's lab order -> R2 + D1
 //   POST /api/maps/resolve  expand a Google Maps share link to coordinates
 //   GET  /api/posters/:file  poster images for the popular cards (R2), managed in the Booking Console (worker/popular.ts)
@@ -35,6 +36,8 @@ import { isTaggedPage, taggedPage } from './analytics';
 import { createStdBooking } from './std';
 import { CATALOG_KEY, loadStdConfig } from './stdAdmin';
 import { loadAdsSetting } from './adsFilter';
+import { closuresResponse, loadClosures } from './closures';
+import { closureFor } from '../shared/closures';
 import { filterCatalogForAds } from '../shared/adsFilter';
 import { addDays, bangkokToday, bookingRef, json } from './util';
 
@@ -56,6 +59,7 @@ export default {
     try {
       if (url.pathname === '/api/catalog' && req.method === 'GET') return await catalogResponse(env, ctx, url.searchParams.get('ads') === '1');
       if (url.pathname === '/api/pricing' && req.method === 'GET') return await pricingResponse(env);
+      if (url.pathname === '/api/closures' && req.method === 'GET') return await closuresResponse(env);
       if (url.pathname === '/api/bookings' && req.method === 'POST') return await createBooking(req, env, ctx);
       if (url.pathname === '/api/maps/resolve' && req.method === 'POST') return await resolveMapLink(req);
       if (url.pathname === '/api/std/bookings' && req.method === 'POST') return await createStdBooking(req, env, ctx, () => loadCatalog(env, ctx));
@@ -198,6 +202,10 @@ async function createBooking(req: Request, env: Env, ctx: ExecutionContext) {
       v.branch = d.branch;
     }
   }
+
+  // Company holiday for this branch (or for home collection) on that date.
+  const closed = closureFor(await loadClosures(env), p.mode, p.mode === 'home' ? null : p.branch ?? null, p.visitDate);
+  if (closed) return json({ error: 'date_closed', th: closed.th, en: closed.en }, 409);
 
   const cat = await loadCatalog(env, ctx);
   // STD rules (overlapping packages, STI pathogens) follow the packages set in the Console.

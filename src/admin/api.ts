@@ -3,6 +3,7 @@ import type { TagScope } from '../../shared/analytics';
 import type { Catalog, HomePricing } from '../../shared/catalog';
 import type { StdConfig } from '../../shared/stdConfig';
 import type { AdsFilter } from '../../shared/adsFilter';
+import type { Closure } from '../../shared/closures';
 import type { EditItem } from '../../shared/itemEdit';
 
 export class ApiError extends Error {
@@ -26,6 +27,8 @@ export interface AnalyticsSetting { ids: string[]; pixel: string | null; scope: 
 export interface StdSetting { config: StdConfig; isDefault: boolean; updatedAt: string | null; updatedBy: string | null }
 
 export interface AdsSetting { filter: AdsFilter; isDefault: boolean; updatedAt: string | null; updatedBy: string | null }
+
+export interface ClosuresSetting { items: Closure[]; updatedAt: string | null; updatedBy: string | null }
 
 export interface ListQuery { status?: string; branch?: string; source?: string; q?: string; from?: string; to?: string; page?: number }
 
@@ -70,6 +73,8 @@ export const api = {
   settings: () => call<PricingSetting>('/settings'),
   saveHomePricing: (pricing: HomePricing) => post<PricingSetting>('/settings/home-pricing', { pricing }),
   resetHomePricing: () => post<PricingSetting>('/settings/home-pricing', { reset: true }),
+  closures: () => call<ClosuresSetting>('/closures'),
+  saveClosures: (items: Closure[]) => post<ClosuresSetting>('/closures', { items }),
   ads: () => call<AdsSetting>('/settings/ads'),
   saveAds: (filter: AdsFilter) => post<AdsSetting>('/settings/ads', { filter }),
   resetAds: () => post<AdsSetting>('/settings/ads', { reset: true }),

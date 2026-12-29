@@ -28,6 +28,7 @@ import { handleSettingsAdmin, loadHomePricing } from './pricing';
 import { handleAnalyticsAdmin } from './analytics';
 import { handleStdAdmin } from './stdAdmin';
 import { handleAdsAdmin } from './adsFilter';
+import { handleClosuresAdmin } from './closures';
 
 interface Env extends LineEnv, MailEnv { UPLOADS: R2Bucket }
 export interface AdminCtx {
@@ -58,6 +59,7 @@ export async function handleAdmin(req: Request, env: Env, email: string, ctx: Ad
   if (req.method === 'GET' && parts.length === 1 && parts[0] === 'summary') return json(await summary(env));
   if (parts[0] === 'popular') return handlePopularAdmin(req, env, email, parts, ctx.waitUntil);
   if (parts[0] === 'packages') return handlePackagesAdmin(req, env, email, parts, ctx);
+  if (parts[0] === 'closures' && parts.length === 1) return handleClosuresAdmin(req, env, email);
   if (parts[0] === 'std' && parts.length === 1) return handleStdAdmin(req, env, email, ctx.waitUntil);
   if (parts[0] === 'settings' && parts[1] === 'ads' && parts.length === 2) return handleAdsAdmin(req, env, email);
   if (parts[0] === 'settings' && parts[1] === 'analytics' && parts.length === 2) return handleAnalyticsAdmin(req, env, email);

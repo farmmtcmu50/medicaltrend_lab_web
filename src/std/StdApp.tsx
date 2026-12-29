@@ -11,6 +11,8 @@ import { BRANCH_INFO } from '../../shared/branches';
 import { detectRef } from '../ref';
 import { successUrl } from '../success/url';
 import { normalizePhone } from '../../shared/phone';
+import { closureFor } from '../../shared/closures';
+import { useClosures } from '../useClosures';
 import { DEFAULT_STD_CONFIG, stdLandingPrices, stdOf } from '../../shared/stdConfig';
 import ChatButtons from '../chat/ChatButtons';
 import { useHomeLocation } from '../useHomeLocation';
@@ -154,17 +156,19 @@ export default function StdApp() {
   const dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
   const bIdx = f.branch === '' ? -1 : +f.branch;
   const branchId = bIdx >= 0 ? STD_BRANCHES[bIdx] : null;
+  const closures = useClosures();
   const cells = useMemo(() => {
     const out: ({ blank: true } | { blank: false; key: string; label: string; disabled: boolean })[] = [];
     for (let i = 0; i < lead; i++) out.push({ blank: true });
     for (let d = 1; d <= dim; d++) {
       const dt = new Date(Date.UTC(y, m, d));
       const key = ymdUTC(dt);
-      const closed = homeMode ? false : !branchId || !branchHours(branchId, dt.getUTCDay());
+      const closed = (homeMode ? false : !branchId || !branchHours(branchId, dt.getUTCDay())) ||
+        !!closureFor(closures, homeMode ? 'home' : 'lab', homeMode ? null : branchId, key);
       out.push({ blank: false, key, label: String(d), disabled: closed || dt < today || dt > maxDate });
     }
     return out;
-  }, [lead, dim, y, m, branchId, homeMode, today.getTime(), maxDate.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lead, dim, y, m, branchId, homeMode, closures, today.getTime(), maxDate.getTime()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let slots: string[] = [];
   let slotMsg = '';
@@ -235,6 +239,10 @@ export default function StdApp() {
         document.getElementById('booking')?.scrollIntoView({ block: 'start' });
       } else if (body.error === 'price_changed') {
         setServerErr(L('ค่าบริการถูกคำนวณใหม่เป็น ' + money(body.total) + ' บาท (ระยะทางจากสาขาที่ใกล้ที่สุด) กรุณาตรวจสอบแล้วกดยืนยันอีกครั้ง', 'The fee was recalculated to ' + money(body.total) + ' THB (distance from the nearest branch). Please check and confirm again.'));
+      } else if (body.error === 'date_closed') {
+        const why = lang === 'en' ? body.en || body.th : body.th;
+        setErrs({ date: L('วันที่เลือกงดรับจอง', 'We are closed for bookings on this date') + (why ? ' (' + why + ')' : '') }); setF(prev => ({ ...prev, date: '', slot: '' }));
+        document.getElementById('booking')?.scrollIntoView({ block: 'start' });
       } else if (body.error === 'slot_unavailable') {
         setErrs({ slot: c.noSlots }); setF(prev => ({ ...prev, slot: '' }));
       } else {

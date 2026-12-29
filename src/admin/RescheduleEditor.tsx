@@ -1,6 +1,7 @@
 // Booking Console: move an appointment to another date / time (and branch for lab visits).
 // The Worker saves it, emails the customer the new appointment and alerts the staff LINE group.
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { closureFor, type Closure } from '../../shared/closures';
 import { BRANCH_NAMES, type AdminBooking } from '../../shared/admin';
 import { BRANCH_IDS, type BranchId } from '../../shared/catalog';
 import { bookingHours } from '../../shared/std';
@@ -28,10 +29,14 @@ export default function RescheduleEditor({ b, toast, onCancel, onSaved, onConfli
   const [branch, setBranch] = useState<string | null>(b.branch);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [closures, setClosures] = useState<Closure[]>([]);
+  useEffect(() => { api.closures().then(s => setClosures(s.items)).catch(() => setClosures([])); }, []);
 
   const isLab = b.mode === 'lab';
   const { list, closed } = slotChoices(b, date, branch);
   const slotOk = list.includes(slot);
+  // Staff may still move a booking onto a company holiday; the warning makes it a deliberate choice.
+  const holiday = closureFor(closures, b.mode, isLab ? branch : null, date);
   const changed = date !== b.visit_date || slot !== b.slot || branch !== b.branch;
   const canSave = changed && slotOk && date >= today && !busy;
   const where = (br: string | null) => isLab ? (BRANCH_NAMES[br as BranchId] || br || '—') : 'เจาะเลือดถึงบ้าน';
@@ -80,6 +85,7 @@ export default function RescheduleEditor({ b, toast, onCancel, onSaved, onConfli
         )}
       </div>
       {closed && <div style={{ marginTop: 8, fontSize: 12, color: '#A3242A' }}>สาขานี้ปิดในวันที่เลือก กรุณาเลือกวันอื่นหรือสาขาอื่น</div>}
+      {holiday && <div style={{ marginTop: 8, fontSize: 12, color: '#A26A00' }}>⚠ วันที่เลือกเป็นวันหยุดที่ตั้งไว้ในเมนู "วันหยุด"{holiday.th ? ' (' + holiday.th + ')' : ''} · ลูกค้าจองวันนี้เองไม่ได้ แต่เจ้าหน้าที่ยังเลื่อนนัดมาได้</div>}
 
       <label style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span style={label}>ข้อความถึงลูกค้า (ไม่บังคับ · แสดงในอีเมล)</span>

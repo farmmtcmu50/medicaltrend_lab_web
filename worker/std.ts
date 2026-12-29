@@ -8,6 +8,8 @@ import { isMapUrl } from '../shared/maps';
 import { STD_BOOKING_DAYS, branchHours, priceStd } from '../shared/std';
 import { stdLandingPrices, stdOf } from '../shared/stdConfig';
 import { normalizePhone } from '../shared/phone';
+import { closureFor } from '../shared/closures';
+import { loadClosures } from './closures';
 import { cleanRef } from '../shared/ref';
 import { distanceFrom } from './geo';
 import { notifyBooking, type LineEnv } from './line';
@@ -78,6 +80,9 @@ export async function createStdBooking(req: Request, env: Env, ctx: ExecutionCon
     if (!hours || hour < hours[0] || hour >= hours[1]) return json({ error: 'slot_unavailable' }, 409);
     if (date === today && hour <= nowHour) return json({ error: 'slot_unavailable' }, 409);
   }
+
+  const closed = closureFor(await loadClosures(env), home ? 'home' : 'lab', home ? null : branch, date);
+  if (closed) return json({ error: 'date_closed', th: closed.th, en: closed.en }, 409);
 
   let priced: ReturnType<typeof priceStd>;
   try {

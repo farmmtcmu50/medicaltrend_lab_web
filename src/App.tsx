@@ -9,6 +9,8 @@ import { stdItemName, stdOf } from '../shared/stdConfig';
 import { DEFAULT_ADS_FILTER, filterCatalogForAds } from '../shared/adsFilter';
 import { detectRef } from './ref';
 import { useHomePricing } from './usePricing';
+import { useClosures } from './useClosures';
+import { closureFor } from '../shared/closures';
 import type { DistanceResult } from '../shared/geo';
 import { findMapUrl, isShortMapUrl, mapsLinkFor, parseMapUrl } from '../shared/maps';
 import { DICT, type Lang } from './i18n';
@@ -164,10 +166,13 @@ export default function App() {
   const outOfArea = isHome && distInfo?.status === 'ok' && distInfo.km > maxKm(hp);
   const outOfAreaMsg = t.outOfArea.replace('40', String(maxKm(hp)));
   // Hourly appointment times: the branch's opening hours (lab) or the home-collection hours; past hours today are hidden.
+  const closures = useClosures();
+  const closedDay = closureFor(closures, mode, mode === 'lab' ? branch : null, visitDate);
   const slotOptions = useMemo(() => {
+    if (closedDay) return [];
     const nowHour = new Date(Date.now() + 7 * 3600_000).getUTCHours();
     return bookingHours(mode, mode === 'lab' ? branch : null, visitDate).filter(h => visitDate !== bkkDate(0) || +h.slice(0, 2) > nowHour);
-  }, [mode, branch, visitDate]);
+  }, [mode, branch, visitDate, closedDay]);
   useEffect(() => { if (!slotOptions.includes(slot)) setSlot(slotOptions[0] ?? ''); }, [slotOptions, slot]);
 
   const updatePerson = (i: number, fn: (p: Person) => Person) =>
@@ -381,7 +386,9 @@ export default function App() {
           {!slotOptions.length && <option value="">{L('ไม่มีเวลาว่าง', 'No times')}</option>}
           {slotOptions.map(s => <option key={s} value={s}>{s} {L('น.', '')}{+s.slice(0, 2) < 10 ? ` (${t.fasting})` : ''}</option>)}
         </select>
-        {!slotOptions.length && <div style={{ fontSize: 11.5, color: '#9A5220', marginTop: 5 }}>{mode === 'lab' ? L('สาขาปิดหรือหมดเวลาในวันที่เลือก กรุณาเลือกวันอื่น', 'The branch is closed or fully past on this date. Please pick another day.') : L('หมดเวลาให้บริการของวันนี้ กรุณาเลือกวันอื่น', 'No more times today. Please pick another day.')}</div>}
+        {!slotOptions.length && <div style={{ fontSize: 11.5, color: '#9A5220', marginTop: 5 }}>{closedDay
+          ? L('งดรับจองวันนี้', 'Closed for bookings on this day') + ((en ? closedDay.en : closedDay.th) ? ' · ' + (en ? closedDay.en || closedDay.th : closedDay.th) : '') + L(' กรุณาเลือกวันอื่น', '. Please pick another day.')
+          : mode === 'lab' ? L('สาขาปิดหรือหมดเวลาในวันที่เลือก กรุณาเลือกวันอื่น', 'The branch is closed or fully past on this date. Please pick another day.') : L('หมดเวลาให้บริการของวันนี้ กรุณาเลือกวันอื่น', 'No more times today. Please pick another day.')}</div>}
       </div>
     </div>
   );

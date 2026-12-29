@@ -104,6 +104,9 @@ export function BookingDialog({ t, draft, ctaLabel, onClose, onDone, onRepriced 
       } else if (res.status === 409) {
         await onRepriced();
         setServerError(body.error === 'price_changed' ? t.errPrice : t.errCatalog);
+      } else if (body.error === 'date_closed') {
+        const why = draft.lang === 'en' ? body.en || body.th : body.th;
+        setServerError((draft.lang === 'en' ? 'We are closed for bookings on this date' : 'วันที่เลือกงดรับจอง') + (why ? ' (' + why + ')' : '') + (draft.lang === 'en' ? '. Please choose another date.' : ' กรุณาเลือกวันอื่น'));
       } else if (body.error === 'out_of_area') {
         setServerError(t.outOfArea);
       } else {
