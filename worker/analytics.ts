@@ -93,13 +93,13 @@ if(document.readyState==="complete")start();else window.addEventListener("load",
 }
 
 /**
- * Pages that may carry the Meta Pixel: the home page (and its Google Ads copy /checkup), /corporate and /booking-success. Never /std or /slip
+ * Pages that may carry the Meta Pixel: the home page (and its Google Ads copy /checkup), /en/health-check, /corporate and /booking-success. Never /std or /slip
  * (health and appointment details), never a success page reached from an STD booking (src=std), and never a
  * page opened from /std or /slip (the Pixel would send that page as the referrer).
  */
 function pixelAllowed(req: Request): boolean {
   const url = new URL(req.url);
-  if (!['/', '/index.html', '/checkup', '/corporate', '/booking-success'].includes(url.pathname)) return false;
+  if (!['/', '/index.html', '/checkup', '/corporate', '/booking-success', '/en/health-check'].includes(url.pathname)) return false;
   if (url.pathname === '/booking-success' && url.searchParams.get('src') === 'std') return false;
   const ref = req.headers.get('referer') || '';
   return !(ref.startsWith(url.origin + '/std') || ref.startsWith(url.origin + '/slip'));

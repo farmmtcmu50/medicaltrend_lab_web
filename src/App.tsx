@@ -112,6 +112,23 @@ export default function App() {
   }, []);
   useEffect(() => { loadCatalog(); }, [loadCatalog]);
 
+  // ?pkg=PAC-01 / ?test=VIT-07 (Master Price List codes, comma-separated) from a landing page such as
+  // /en/health-check: put them in person 1's cart once the live catalog has loaded (names follow the Console).
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (syncState === 'loading' || preselected.current) return;
+    preselected.current = true;
+    const q = new URLSearchParams(location.search);
+    const codes = (k: string) => (q.get(k) || '').split(',').map(c => c.trim().toUpperCase()).filter(Boolean);
+    const pks = codes('pkg').map(c => catalog.packages.find(p => p.id?.toUpperCase() === c)?.name).filter((n): n is string => !!n);
+    const tests = codes('test').map(c => catalog.tests.find(t => t.id?.toUpperCase() === c)?.n).filter((n): n is string => !!n);
+    if (!pks.length && !tests.length) return;
+    setPersons(ps => ps.map((p, i) => (i === 0
+      ? { ...p, pks: [...new Set([...p.pks, ...pks])], picked: [...new Set([...p.picked, ...tests])] }
+      : p)));
+    setToast(L('เพิ่มลงรายการตรวจแล้ว: ', 'Added to your tests: ') + [...pks, ...tests].join(', '));
+  }, [syncState, catalog, L]);
+
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(''), 3200);
