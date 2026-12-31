@@ -7,7 +7,7 @@ import { bookingHours } from '../shared/std';
 import { STD_PATHOGENS, TIER_CAPS, tierPrice } from '../shared/std';
 import { stdItemName, stdOf } from '../shared/stdConfig';
 import { DEFAULT_ADS_FILTER, filterCatalogForAds } from '../shared/adsFilter';
-import { detectRef } from './ref';
+import { detectSource } from './ref';
 import { useHomePricing } from './usePricing';
 import { useClosures } from './useClosures';
 import { closureFor } from '../shared/closures';
@@ -55,7 +55,7 @@ const STD_QUERY = /hiv|\bstds?\b|\bsti\b|syph|ซิฟิลิส|หนอง
 
 export default function App() {
   const [lang, setLangState] = useState<Lang>(initialLang);
-  const [ref] = useState(() => { const r = detectRef('mt_ref'); return ADS && r === 'direct' ? 'google-ads' : r; });
+  const [source] = useState(() => detectSource('mt_ref'));
   const [mode, setMode] = useState<'lab' | 'home'>(() => new URLSearchParams(location.search).get('mode') === 'home' ? 'home' : 'lab');
   const [patient, setPatient] = useState<PatientType>('general');
   const [address, setAddress] = useState('');
@@ -313,7 +313,7 @@ export default function App() {
     setDialogOpen(true);
   };
   const draft: BookingDraft = {
-    mode, branch, visitDate, slot, address, coords, mapUrl: mapLink?.url ?? null, ref, patientType: patient, distanceKm: distance, file, lang,
+    mode, branch, visitDate, slot, address, coords, mapUrl: mapLink?.url ?? null, ref: source.ref, campaign: source.campaign, patientType: patient, distanceKm: distance, file, lang,
     persons: persons.map(p => ({ packages: p.pks, tests: p.picked, ...(p.pks.some(k => stiCap(k) !== null) ? { pathogens: p.pathogens } : {}) })),
     total,
     rxPending: hasRx,

@@ -211,7 +211,7 @@ function AnalyticsCard({ toast }: { toast: (m: string) => void }) {
       </div>
       <div style={{ marginTop: 6, fontSize: 12.5, color: '#536C89', lineHeight: 1.6 }}>
         ระบบใส่ Google tag ให้เอง (ไม่ต้องวางสคริปต์) · หน้า <a href="/booking-success" target="_blank" rel="noopener" style={{ color: '#0B4F9E' }}>/booking-success</a> ที่ลูกค้าถูกพาไปหลังจองสำเร็จ
-        ส่ง event <code>generate_lead</code> (มูลค่าเป็นบาท, transaction_id = เลขที่การจอง) ครั้งเดียวต่อการจอง (Meta Pixel ส่ง event <code>Lead</code> พร้อมมูลค่า) · กดปุ่ม LINE / Messenger ส่ง <code>Contact</code> · ไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจไปที่ Google หรือ Meta
+        ส่ง event <code>generate_lead</code> (มูลค่าเป็นบาท, transaction_id = เลขที่การจอง) ครั้งเดียวต่อการจอง (Meta Pixel ส่ง event <code>Schedule</code> โดยไม่ส่งเลขที่จองหรือมูลค่า) · กดปุ่ม LINE / Messenger ส่ง <code>Contact</code> · ไม่ส่งชื่อ เบอร์โทร หรือรายการตรวจไปที่ Google หรือ Meta
         · ทั้งสองระบบเริ่มเก็บข้อมูลหลังผู้เข้าชมกด "ยอมรับ" ที่แถบคุกกี้
       </div>
       <label style={{ marginTop: 14, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#7C93AD', fontWeight: 600 }}>

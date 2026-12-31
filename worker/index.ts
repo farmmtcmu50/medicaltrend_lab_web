@@ -19,7 +19,7 @@ import {
   type Catalog, type PersonSelection, type Test,
 } from '../shared/catalog';
 import { isMapUrl } from '../shared/maps';
-import { cleanRef } from '../shared/ref';
+import { cleanCampaign, cleanRef } from '../shared/ref';
 import { normalizePhone } from '../shared/phone';
 
 import { authenticateAdmin, type AccessEnv } from './access';
@@ -38,6 +38,7 @@ import { CATALOG_KEY, loadStdConfig } from './stdAdmin';
 import { loadAdsSetting } from './adsFilter';
 import { closuresResponse, loadClosures } from './closures';
 import { closureFor } from '../shared/closures';
+import { campaignStmts } from './campaign';
 import { filterCatalogForAds } from '../shared/adsFilter';
 import { addDays, bangkokToday, bookingRef, json } from './util';
 
@@ -161,6 +162,7 @@ interface BookingPayload {
   lng?: number | null;
   mapUrl?: string | null;
   ref?: string;
+  campaign?: string | null;
   patientType?: string;
   distanceKm?: number;
   persons: PersonSelection[];
@@ -250,6 +252,7 @@ async function createBooking(req: Request, env: Env, ctx: ExecutionContext) {
         .bind(id, i + 1, it.kind, it.name, it.price))),
     env.DB.prepare("INSERT INTO booking_events (booking_id, at, actor, action, to_status) VALUES (?1, ?2, 'customer', 'created', 'pending')")
       .bind(id, now.toISOString()),
+    ...await campaignStmts(env, id, cleanCampaign(p.campaign)),
   ];
 
   try {

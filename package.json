@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "images": "node scripts/optimize-images.mjs",
     "typecheck": "tsc -b",
+    "test": "node --test test/*.test.ts",
     "db:migrate:local": "wrangler d1 migrations apply medical-trend-booking --local",
     "db:migrate": "wrangler d1 migrations apply medical-trend-booking --remote",
     "deploy": "npm run build && wrangler deploy"

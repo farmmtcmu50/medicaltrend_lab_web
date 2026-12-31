@@ -29,6 +29,8 @@ import { handleAnalyticsAdmin } from './analytics';
 import { handleStdAdmin } from './stdAdmin';
 import { handleAdsAdmin } from './adsFilter';
 import { handleClosuresAdmin } from './closures';
+import { hasCampaign } from './campaign';
+import { canonicalRef } from '../shared/ref';
 
 interface Env extends LineEnv, MailEnv { UPLOADS: R2Bucket }
 export interface AdminCtx {
@@ -322,18 +324,20 @@ async function listBookings(url: URL, env: Env) {
   const page = Math.max(1, Math.min(1000, Number(p.get('page')) || 1));
   const w = where.length ? 'WHERE ' + where.join(' AND ') : '';
 
+  const campaign = await campaignCol(env);
+
   // Calendar view: every booking in a visible month grid (≤ 6 weeks), no paging.
   if (p.get('calendar') === '1') {
     const days = from && to ? (Date.parse(to) - Date.parse(from)) / 86_400_000 : NaN;
     if (!(days >= 0 && days <= 45)) return json({ error: 'bad_request', detail: 'calendar needs from/to within 45 days' }, 400);
-    const rows = await env.DB.prepare(`SELECT ref, created_at, status, mode, branch, visit_date, slot, people, contact_name, contact_phone, total, source,
+    const rows = await env.DB.prepare(`SELECT ref, created_at, status, mode, branch, visit_date, slot, people, contact_name, contact_phone, total, source, referrer, ${campaign},
         (lab_order_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM booking_items i WHERE i.booking_id = bookings.id)) AS rx_pending
       FROM bookings ${w} ORDER BY visit_date ASC, slot ASC, created_at ASC LIMIT ${CALENDAR_MAX}`).bind(...args).all();
     return json({ rows: rows.results as unknown as AdminRow[], total: rows.results.length, page: 1, pageSize: CALENDAR_MAX });
   }
 
   const [rows, count] = await env.DB.batch([
-    env.DB.prepare(`SELECT ref, created_at, status, mode, branch, visit_date, slot, people, contact_name, contact_phone, total, source,
+    env.DB.prepare(`SELECT ref, created_at, status, mode, branch, visit_date, slot, people, contact_name, contact_phone, total, source, referrer, ${campaign},
         (lab_order_key IS NOT NULL AND NOT EXISTS (SELECT 1 FROM booking_items i WHERE i.booking_id = bookings.id)) AS rx_pending
       FROM bookings ${w} ORDER BY visit_date DESC, slot ASC, created_at DESC LIMIT ${PAGE_SIZE} OFFSET ${(page - 1) * PAGE_SIZE}`).bind(...args),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM bookings ${w}`).bind(...args),
@@ -342,10 +346,12 @@ async function listBookings(url: URL, env: Env) {
   return json({ rows: rows.results as unknown as AdminRow[], total, page, pageSize: PAGE_SIZE });
 }
 
+const campaignCol = async (env: Env) => (await hasCampaign(env) ? 'campaign' : 'NULL AS campaign');
+
 async function bookingDetail(env: Env, ref: string): Promise<AdminBooking> {
   const b = await env.DB.prepare(`SELECT id, ref, created_at, status, mode, branch, visit_date, slot, address, latitude, longitude,
       patient_type, distance_km, people, contact_name, contact_phone, contact_line, contact_email, note, lab_order_key,
-      lab_order_name, items_subtotal, travel_fee, total, price_source, pdpa_consent_at, lang, staff_note, updated_at, map_url, source, referrer
+      lab_order_name, items_subtotal, travel_fee, total, price_source, pdpa_consent_at, lang, staff_note, updated_at, map_url, source, referrer, ${await campaignCol(env)}
       FROM bookings WHERE ref = ?1`).bind(ref).first<Record<string, unknown>>();
   const [items, events, emails] = await env.DB.batch([
     env.DB.prepare('SELECT person_no, kind, name, price FROM booking_items WHERE booking_id = ?1 ORDER BY person_no, id').bind(b!.id),
@@ -368,6 +374,7 @@ async function summary(env: Env): Promise<AdminSummary> {
   // created_at is UTC; shift to Bangkok before taking the date.
   const bkkDate = "substr(datetime(created_at, '+7 hours'), 1, 10)";
   const since30 = new Date(Date.now() - 30 * 86400_000).toISOString();
+  const campaign = await campaignCol(env);
   const [visits, created, pending, rev, byStatus, byBranch, top, refs] = await env.DB.batch([
     env.DB.prepare("SELECT COUNT(*) AS n, SUM(mode = 'home') AS h FROM bookings WHERE visit_date = ?1 AND status != 'cancelled'").bind(today),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM bookings WHERE ${bkkDate} = ?1`).bind(today),
@@ -379,8 +386,9 @@ async function summary(env: Env): Promise<AdminSummary> {
     env.DB.prepare(`SELECT i.name, COUNT(*) AS n, SUM(i.price) AS s FROM booking_items i JOIN bookings b ON b.id = i.booking_id
       WHERE b.status != 'cancelled' AND b.created_at >= ?1 GROUP BY i.name ORDER BY n DESC, s DESC LIMIT 5`)
       .bind(since30),
-    env.DB.prepare(`SELECT source, referrer, COUNT(*) AS n, SUM(total) AS s FROM bookings
-      WHERE created_at >= ?1 AND status != 'cancelled' GROUP BY source, referrer ORDER BY n DESC LIMIT 12`).bind(since30),
+    env.DB.prepare(`SELECT source, referrer, campaign, COUNT(*) AS n, SUM(total) AS s
+      FROM (SELECT source, referrer, total, ${campaign} FROM bookings WHERE created_at >= ?1 AND status != 'cancelled')
+      GROUP BY source, referrer, campaign`).bind(since30),
   ]);
   const first = <T>(r: D1Result) => r.results[0] as T;
   return {
@@ -394,8 +402,29 @@ async function summary(env: Env): Promise<AdminSummary> {
     statusToday: Object.fromEntries((byStatus.results as { status: string; n: number }[]).map(r => [r.status, r.n])),
     revenueByBranch: (byBranch.results as { k: string; s: number; n: number }[]).map(r => ({ key: r.k, amount: r.s, count: r.n })),
     topItems: (top.results as { name: string; n: number; s: number }[]).map(r => ({ name: r.name, count: r.n, amount: r.s })),
-    referrers: (refs.results as { source: string; referrer: string | null; n: number; s: number }[]).map(r => ({ source: r.source, referrer: r.referrer, count: r.n, amount: r.s || 0 })),
+    referrers: countSources(refs.results as unknown as SourceRow[]),
   };
+}
+
+interface SourceRow { source: string; referrer: string | null; campaign: string | null; n: number; s: number | null }
+
+/** One line per web page + source (all Facebook hosts together), with its campaigns; most bookings first. */
+function countSources(rows: SourceRow[]): AdminSummary['referrers'] {
+  const out = new Map<string, AdminSummary['referrers'][number]>();
+  for (const r of rows) {
+    const referrer = r.referrer && canonicalRef(r.referrer);
+    const key = r.source + '|' + (referrer ?? '');
+    const line = out.get(key) ?? { source: r.source, referrer, count: 0, amount: 0, campaigns: [] };
+    out.set(key, line);
+    line.count += r.n;
+    line.amount += r.s || 0;
+    if (!r.campaign) continue;
+    const c = line.campaigns.find(x => x.name === r.campaign);
+    if (c) { c.count += r.n; c.amount += r.s || 0; } else line.campaigns.push({ name: r.campaign, count: r.n, amount: r.s || 0 });
+  }
+  const most = (a: { count: number; amount: number }, b: { count: number; amount: number }) => b.count - a.count || b.amount - a.amount;
+  for (const line of out.values()) line.campaigns.sort(most);
+  return [...out.values()].sort(most);
 }
 
 function json(body: unknown, status = 200) {

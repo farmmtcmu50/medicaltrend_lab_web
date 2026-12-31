@@ -39,7 +39,9 @@ Worker อ่าน Google Sheet แท็บ `Master Capital` ฝั่งเ�
 - หน้าหลัก: เมนู "ตรวจ HIV/STD", การ์ด STD ในรายการยอดนิยมพาไป `/std` (จองที่เดียว ราคาเดียว), แถบแนะนำเมื่อค้นหาคำเกี่ยวกับ HIV/STD, ลิงก์ท้ายเว็บ
 - หน้า STD: การ์ดเจาะเลือดนอกสถานที่ลิงก์ไป `/?mode=home` (ระบบคำนวณค่าเดินทาง)
 - ทุกการจองบันทึก `bookings.referrer` จาก `?ref=` / `?utm_source=` / เว็บต้นทาง / `direct` (migration 0005) ดูได้ในหลังบ้าน (หน้ารายละเอียด + การ์ด "ที่มาของการจอง · 30 วัน")
-- ลิงก์สำหรับโฆษณา/QR/LINE OA: ใส่ `?ref=ชื่อที่ต้องการ` เช่น `https://lab.medicaltrend.stream/std?ref=line-oa` หรือ `?ref=qr-sankamphaeng`
+- โฆษณา: ใส่ `?utm_source=facebook&utm_medium=paid&utm_campaign=ชื่อแคมเปญ` (Meta: ช่อง URL parameters ใส่ `utm_source=facebook&utm_medium=paid&utm_campaign={{campaign.name}}`) ชื่อแคมเปญเก็บที่ `bookings.campaign` (migration 0014) และจำไว้ตลอดแท็บแม้ลูกค้าย้ายจากหน้าหลักไป `/std`
+- ไม่เก็บค่า click ID (`fbclid`, `gclid` ฯลฯ) ใช้เพียงบอกว่ามาจาก Facebook หรือ Google Ads · ไม่ต้องรอความยินยอมคุกกี้เพราะไม่ใช่ข้อมูลระบุตัวและไม่ส่งออกไปที่ใด
+- ลิงก์ QR/LINE OA: ใส่ `?ref=ชื่อที่ต้องการ` เช่น `https://lab.medicaltrend.stream/std?ref=line-oa` หรือ `?ref=qr-sankamphaeng`
 
 ## คำสั่ง
 
@@ -49,6 +51,7 @@ npm run images            # เฉพาะเมื่อเปลี่ยน�
 npm run db:migrate:local  # ครั้งแรก: สร้างตารางใน D1 จำลอง
 npm run dev:worker        # build + wrangler dev ที่ http://127.0.0.1:8787 (มี D1/R2 จำลองในเครื่อง)
 npm run typecheck
+npm test                  # กฎที่มาของการจอง (shared/ref.ts)
 ```
 
 ## Deploy อัตโนมัติ (Cloudflare Workers Builds)
