@@ -5,6 +5,10 @@
   "compatibility_date": "2026-09-01",
   "observability": { "enabled": true },
 
+  // Pull-request builds run `wrangler preview`, which fails without this block. Left empty on purpose: preview URLs are
+  // public, so they get no customer database, uploads or secrets (pages that need the database do not work there).
+  "previews": {},
+
   // Public site: https://lab.medicaltrend.stream (the medicaltrend.stream zone must be on this Cloudflare account)
   "routes": [{ "pattern": "lab.medicaltrend.stream", "custom_domain": true }],
   "workers_dev": true,
