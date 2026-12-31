@@ -8,7 +8,7 @@ import {
 import { PRICING, SLOTS, maxKm, minHomeFee, travelFee, travelTierLabel } from '../../shared/catalog';
 import { useHomePricing } from '../usePricing';
 import { BRANCH_INFO } from '../../shared/branches';
-import { detectRef } from '../ref';
+import { detectSource } from '../ref';
 import { successUrl } from '../success/url';
 import { normalizePhone } from '../../shared/phone';
 import { closureFor } from '../../shared/closures';
@@ -41,7 +41,7 @@ const Check = ({ size = 16, color = '#1C75BC', w = 2.5 }: { size?: number; color
 
 export default function StdApp() {
   const [lang, setLangState] = useState<StdLang>(initialLang);
-  const [ref] = useState(() => detectRef('mt_std_ref'));
+  const [source] = useState(() => detectSource('mt_std_ref'));
   const [f, setF] = useState<Form>(emptyForm);
   const [picked, setPicked] = useState<number[]>([]);
   const [notice, setNotice] = useState('');
@@ -227,7 +227,7 @@ export default function StdApp() {
             ? { mode: 'home', address: loc.address.trim(), lat: loc.coords?.lat ?? null, lng: loc.coords?.lng ?? null, mapUrl: loc.mapLink?.url ?? null, distanceKm: loc.distance }
             : { mode: 'lab', branch: STD_BRANCHES[+f.branch] }),
           packages: f.pkgs, pathogens: hasCustom ? picked : [],
-          date: f.date, time: f.slot, note: f.note.trim(), pdpaConsent: true, expectedTotal: grand, lang, ref,
+          date: f.date, time: f.slot, note: f.note.trim(), pdpaConsent: true, expectedTotal: grand, lang, ref: source.ref, campaign: source.campaign,
         }),
       });
       const body = await res.json().catch(() => ({}));

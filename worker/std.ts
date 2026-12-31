@@ -10,7 +10,8 @@ import { stdLandingPrices, stdOf } from '../shared/stdConfig';
 import { normalizePhone } from '../shared/phone';
 import { closureFor } from '../shared/closures';
 import { loadClosures } from './closures';
-import { cleanRef } from '../shared/ref';
+import { cleanCampaign, cleanRef } from '../shared/ref';
+import { campaignStmts } from './campaign';
 import { distanceFrom } from './geo';
 import { notifyBooking, type LineEnv } from './line';
 import { mailCustomer, type MailEnv } from './mail';
@@ -23,7 +24,7 @@ interface StdPayload {
   name?: string; email?: string; phone?: string; branch?: string;
   packages?: unknown; pathogens?: unknown;
   date?: string; time?: string; note?: string;
-  pdpaConsent?: boolean; expectedTotal?: number; lang?: string; ref?: string;
+  pdpaConsent?: boolean; expectedTotal?: number; lang?: string; ref?: string; campaign?: string | null;
 }
 
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -116,6 +117,7 @@ export async function createStdBooking(req: Request, env: Env, ctx: ExecutionCon
         .bind(id, l.name, l.price)),
     env.DB.prepare("INSERT INTO booking_events (booking_id, at, actor, action, to_status) VALUES (?1, ?2, 'customer', 'created', 'pending')")
       .bind(id, now.toISOString()),
+    ...await campaignStmts(env, id, cleanCampaign(p.campaign)),
   ]);
 
   ctx.waitUntil(notifyBooking(env, id));

@@ -42,13 +42,19 @@ footer{background:var(--navy);color:#d3e4f5;padding-block:44px;font-size:15px}fo
 </main>
 <footer><div class="w"><div class="cta"><a class="btn" href="https://line.me/R/oaMessage/%40medicaltrend/?Hello%2C%20I%20would%20like%20to%20ask%20about%20blood%20tests">Message us on LINE</a><a class="btn ghost" href="tel:+66952472631">Call 095 247 2631</a></div><p>Test results give information about your health and do not replace a doctor's diagnosis.</p><p>© 2026 Medical Trend Co., Ltd. · <a href="mailto:lab@medicaltrend.co.th">lab@medicaltrend.co.th</a> · Prices may change with the latest price list. · <a href="#cookie-settings">Cookie settings</a></p></div></footer>
 <script>{
-// Carry ad tracking (utm_*, gclid, fbclid) and the chosen package / test from this page into the booking page.
+// Carry where the visitor came from (ref, utm_*, gclid, fbclid; else the referring site) and the chosen package / test from this page into the booking page.
 const from=new URLSearchParams(location.search);
-for(const a of document.querySelectorAll('[data-book]')){
-  const q=new URLSearchParams({lang:'en',mode:a.dataset.book});
+const track=[...from].filter(([k])=>/^(ref|utm_\w+|gclid|gbraid|wbraid|fbclid)$/.test(k));
+if(!track.length){
+  let host='';try{host=new URL(document.referrer).hostname.replace(/^www\./,'')}catch(e){}
+  track.push(['ref',host&&host!==location.hostname?'ext:'+host:'en-health-check']);
+}
+for(const a of document.querySelectorAll('a[href^="/checkup"]')){
+  const q=new URLSearchParams({lang:'en'});
+  if(a.dataset.book)q.set('mode',a.dataset.book);
   if(a.dataset.pkg)q.set('pkg',a.dataset.pkg);
   if(a.dataset.test)q.set('test',a.dataset.test);
-  for(const [k,v] of from)if(/^(utm_\w+|gclid|gbraid|wbraid|fbclid)$/.test(k))q.set(k,v);
+  for(const [k,v] of track)q.set(k,v);
   a.href='/checkup?'+q;
 }
 }</script></body></html>

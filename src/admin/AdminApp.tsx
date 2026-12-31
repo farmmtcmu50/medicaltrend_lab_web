@@ -7,7 +7,7 @@ import {
   type AdminBooking, type AdminRow, type AdminSummary, type Status,
 } from '../../shared/admin';
 import { slipPrintable } from '../../shared/prep';
-import { refLabel } from '../../shared/ref';
+import { refLabel, sourceLabel } from '../../shared/ref';
 import { api, ApiError, type ListQuery } from './api';
 import BookingCalendar from './BookingCalendar';
 import ItemEditor from './ItemEditor';
@@ -296,12 +296,20 @@ function Dashboard({ openList }: { openList: (p: Partial<ListQuery>) => void }) 
           <div style={{ marginTop: 14, display: 'flex', flexDirection: 'column' }}>
             {s.referrers.length === 0 && <Empty>ยังไม่มีข้อมูล</Empty>}
             {s.referrers.map(r => (
-              <div key={r.source + (r.referrer || '')} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '11px 0', borderBottom: '1px solid #EEF3F9' }}>
+              <div key={r.source + (r.referrer || '')} style={{ padding: '11px 0', borderBottom: '1px solid #EEF3F9' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0 }}>
                   <span style={{ ...(r.source === 'std' ? stdPill : pill({ c: '#0B4F9E', bg: '#EAF3FF' })), padding: '3px 8px', fontSize: 10.5 }}>{r.source === 'std' ? 'STD' : 'หลัก'}</span>
                   <span style={{ fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{refLabel(r.referrer)}</span>
                 </span>
                 <span style={{ fontSize: 12, color: '#536C89', whiteSpace: 'nowrap' }}>{r.count} รายการ · ฿{fmt(r.amount)}</span>
+              </div>
+              {r.campaigns.map(c => (
+                <div key={c.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 6, paddingLeft: 14, fontSize: 11.5, color: '#7C93AD' }}>
+                  <span title={c.name} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>แคมเปญ {c.name}</span>
+                  <span style={{ whiteSpace: 'nowrap' }}>{c.count} รายการ · ฿{fmt(c.amount)}</span>
+                </div>
+              ))}
               </div>
             ))}
           </div>
@@ -372,7 +380,9 @@ function BookingList({ filters, setFilters }: { filters: ListQuery; setFilters: 
             {data && data.rows.length === 0 && <div style={{ padding: '40px 20px', textAlign: 'center', fontSize: 13, color: '#8FA6C0' }}>ไม่พบรายการจองตามเงื่อนไข</div>}
             {data?.rows.map(r => (
               <div key={r.ref} className="a-grid a-row" onClick={() => go('/b/' + r.ref)} style={{ padding: '15px 20px', borderBottom: '1px solid #F1F5FA', alignItems: 'center', fontSize: 12.5, cursor: 'pointer' }}>
-                <span style={{ fontWeight: 700, color: '#0B4F9E', fontFeatureSettings: "'tnum'", fontFamily: "'IBM Plex Sans', sans-serif" }}>{r.ref}</span>
+                <span style={{ fontWeight: 700, color: '#0B4F9E', fontFeatureSettings: "'tnum'", fontFamily: "'IBM Plex Sans', sans-serif", minWidth: 0 }}>{r.ref}
+                  <span title={'ที่มา: ' + sourceLabel(r.referrer, r.campaign)} style={{ display: 'block', marginTop: 2, fontSize: 11, fontWeight: 500, color: '#7C93AD', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{refLabel(r.referrer)}</span>
+                </span>
                 <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
                   <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.contact_name}</span>
                   <span style={{ fontSize: 11, color: '#7C93AD' }}>{r.contact_phone}</span>
@@ -494,7 +504,7 @@ function BookingDetail({ ref_: ref, toast }: { ref_: string; toast: (m: string) 
     ['LINE ID', b.contact_line || '—'],
     ['อีเมล', b.contact_email ? <a href={'mailto:' + b.contact_email}>{b.contact_email}</a> : '—'],
     ['จองเมื่อ', thDateTime(b.created_at)],
-    ['ที่มา', (b.source === 'std' ? 'หน้า STD · ' : 'หน้าหลัก · ') + refLabel(b.referrer)],
+    ['ที่มา', (b.source === 'std' ? 'หน้า STD · ' : 'หน้าหลัก · ') + sourceLabel(b.referrer, b.campaign)],
     ['ใบสั่งตรวจจากแพทย์', b.has_lab_order ? <a href={api.labOrderUrl(b.ref)} target="_blank" rel="noopener">{b.lab_order_name || 'เปิดไฟล์'} ↗</a> : 'ไม่มี'],
   ];
 

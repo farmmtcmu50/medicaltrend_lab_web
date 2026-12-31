@@ -39,6 +39,8 @@ export interface AdminRow {
   ref: string; created_at: string; status: Status; mode: 'lab' | 'home'; branch: BranchId | null;
   visit_date: string; slot: string; people: number; contact_name: string; contact_phone: string; total: number;
   source: 'web' | 'std';
+  /** Where the customer came from + ad campaign name (shared/ref.ts). */
+  referrer: string | null; campaign: string | null;
   /** Booked with a doctor's lab order and no tests yet: staff must price it (list rows only). */
   rx_pending?: number;
 }
@@ -49,7 +51,6 @@ export interface AdminBooking extends AdminRow {
   lab_order_name: string | null; has_lab_order: boolean; items_subtotal: number; travel_fee: number;
   price_source: string; pdpa_consent_at: string; lang: string; staff_note: string | null; updated_at: string | null;
   map_url: string | null;
-  referrer: string | null;
   items: { person_no: number; kind: 'package' | 'test'; name: string; price: number }[];
   emails: { at: string; kind: string; to_addr: string; status: 'sent' | 'failed'; error: string | null }[];
   events: { at: string; actor: string; action: 'created' | 'status' | 'note' | 'items' | 'branch' | 'location' | 'reschedule'; from_status: string | null; to_status: string | null; note: string | null }[];
@@ -66,7 +67,7 @@ export interface AdminSummary {
   statusToday: Record<string, number>;
   revenueByBranch: { key: string; amount: number; count: number }[];
   topItems: { name: string; count: number; amount: number }[];
-  referrers: { source: string; referrer: string | null; count: number; amount: number }[];
+  referrers: { source: string; referrer: string | null; count: number; amount: number; campaigns: { name: string; count: number; amount: number }[] }[];
 }
 
 /** A row of popular_items (STEP 2 cards managed in the Booking Console). */

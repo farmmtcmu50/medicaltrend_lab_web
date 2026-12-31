@@ -10,7 +10,7 @@
 // Optional var LINE_GROUP_ID overrides the group bound through the webhook.
 import { BRANCH_NAMES, PATIENT_LABELS } from '../shared/admin';
 import type { PricedEdit } from '../shared/itemEdit';
-import { refLabel } from '../shared/ref';
+import { sourceLabel } from '../shared/ref';
 import { json } from './util';
 
 export interface LineEnv {
@@ -114,7 +114,7 @@ interface BookingRow {
   patient_type: string | null; distance_km: number | null; people: number;
   contact_name: string; contact_phone: string; contact_line: string | null; contact_email: string | null;
   note: string | null; lab_order_name: string | null;
-  items_subtotal: number; travel_fee: number; total: number; referrer: string | null;
+  items_subtotal: number; travel_fee: number; total: number; referrer: string | null; campaign?: string | null;
 }
 interface ItemRow { person_no: number; kind: string; name: string; price: number }
 
@@ -201,7 +201,7 @@ export function bookingMessage(b: BookingRow, items: ItemRow[]): string {
   L.push(`💰 ยอดรวม ${baht(b.total)}` + (b.lab_order_name && !items.length ? ' (ยังไม่รวมค่าตรวจตามใบสั่งแพทย์)' : ''));
   if (b.note) L.push(`📝 หมายเหตุ: ${b.note}`);
   if (b.lab_order_name) L.push(`📎 ใบสั่งแพทย์: แนบแล้ว (${b.lab_order_name})`);
-  L.push(`🔗 ที่มา: ${refLabel(b.referrer)}`);
+  L.push(`🔗 ที่มา: ${sourceLabel(b.referrer, b.campaign)}`);
   L.push('', 'เปิดดูในหลังบ้าน:', `${SITE}/admin#b/${b.ref}`);
   return L.join('\n');
 }

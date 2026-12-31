@@ -16,6 +16,7 @@ export interface BookingDraft {
   coords: { lat: number; lng: number } | null;
   mapUrl: string | null;
   ref: string;
+  campaign: string | null;
   patientType: PatientType;
   distanceKm: number;
   file: File | null;
@@ -82,6 +83,7 @@ export function BookingDialog({ t, draft, ctaLabel, onClose, onDone, onRepriced 
       lng: draft.mode === 'home' ? draft.coords?.lng ?? null : null,
       mapUrl: draft.mode === 'home' ? draft.mapUrl : null,
       ref: draft.ref,
+      campaign: draft.campaign,
       patientType: draft.mode === 'home' ? draft.patientType : undefined,
       distanceKm: draft.mode === 'home' ? draft.distanceKm : undefined,
       persons: draft.persons,
